@@ -32,7 +32,19 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
 - pptx addresses (slide/shape_id/para) work for Arabic deck edits
 - Env gotcha: readon CLIs are PEP723 scripts; run with venv python directly. Windows console encoding must force UTF-8 in our wrapper (core must do this centrally)
 
-## Phase 1 (in progress) — Core engine (code name: forge/)
+## Phase 1 COMPLETE — Core engine (v0.1.0)
+- `core/forge`: unified facade `read/search/search_folder/outline/patch/validate/manifest` + CLI (`-m forge.cli`)
+- patch auto-mode routes address edits -> edit2docs, text edits -> editdoc; stale guards enforced
+- validate: parse-back (pptx falls back to edit2docs analyze), byte-preservence, missing parts, RTL counters
+- manifest: file list + Arabic summary ('تم إنشاء N ملف في المجلد: X')
+- Gate: D:/DocForge/work/phase1_gate.py — 11/11 PASS on Arabic fixtures (all 3 formats)
+- Env gotchas discovered: Windows cp1256 console needs PYTHONIOENCODING/PYTHONUTF8 (handled centrally in forge._io); readoc has no pptx reader (validate falls back); Git-Bash /d/ paths need conversion for Python
+- Git: repo initialized, remote origin https://github.com/a7isss/Documents-master.git, Phase0+1 pushed
+
+## Phase 2 (in progress) — OpenCode skill shell
+- `app/skill/forge/SKILL.md` written (frontmatter, non-negotiable rules, tool table, workflows, bootstrap contract, Arabic user-facing rules)
+- TODO: installation instructions into OpenCode form, packaging, smoke test in a real OpenCode session
+
 - `forge/` python package in D:/DocForge/core
   - unified tool façade: `read / search / outline / patch / build / validate / manifest` over vendored engines
   - Central UTF-8 / encoding handling for Windows
@@ -40,7 +52,7 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
   - style-profile read/apply (best-effort from docx sectPr/styles; pptx theme)
 - Exit gate: any CLI call chain "read → patch → validate → manifest" passes on the 3 fixture types + Arabic
 
-## Phase 2 — OpenCode skill shell (SKILL.md + vendored CLIs)
+## Phase 2 — OpenCode skill shell (SKILL.md + vendored CLIs) — see status above
 ## Phase 3 — Tauri GUI shell + signing/stamp module (behind confirm prompt)
 ## Phase 4 — Bootstrap engine (style + glossary + template extraction, "جاهز" ready flag)
 ## Phase 5 — Tests, packaging, Arabic samples
