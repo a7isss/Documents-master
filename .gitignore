@@ -1,0 +1,5 @@
+work/venv/
+work/phase0/out/
+repos/
+__pycache__/
+*.pyc

@@ -1,0 +1,32 @@
+# forge.cli — command-line entry to the core. Used by tests now, by the skill (Phase 2)
+# and the Tauri sidecar (Phase 3) later.
+import sys, os, json, argparse
+from . import engine
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="forge", description="DocForge core engine")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("read"); p.add_argument("paths", nargs="+")
+    p = sub.add_parser("search"); p.add_argument("path"); p.add_argument("query"); p.add_argument("--context", action="store_true")
+    p = sub.add_parser("search_folder"); p.add_argument("folder"); p.add_argument("query")
+    p = sub.add_parser("outline"); p.add_argument("path")
+    p = sub.add_parser("patch"); p.add_argument("path"); p.add_argument("spec_file",
+        help="JSON file with edits (list)"); p.add_argument("--mode", default="auto", choices=["auto", "address", "text"]); p.add_argument("--out")
+    p = sub.add_parser("validate"); p.add_argument("original"); p.add_argument("edited")
+    p = sub.add_parser("manifest"); p.add_argument("folder"); p.add_argument("files", nargs="+")
+    args = ap.parse_args(argv)
+
+    if args.cmd == "read": r = engine.read(args.paths)
+    elif args.cmd == "search": r = engine.search(args.path, args.query, args.context)
+    elif args.cmd == "search_folder": r = engine.search_folder(args.folder, args.query)
+    elif args.cmd == "outline": r = engine.outline(args.path)
+    elif args.cmd == "patch":
+        with open(args.spec_file, encoding="utf-8") as f: edits = json.load(f)
+        r = engine.patch(args.path, edits, mode=args.mode, out=args.out)
+    elif args.cmd == "validate": r = engine.validate(args.original, args.edited)
+    elif args.cmd == "manifest": r = engine.manifest(args.folder, args.files)
+    print(json.dumps(r, ensure_ascii=False, indent=2))
+    return 0 if r.get("ok") else 1
+
+if __name__ == "__main__":
+    sys.exit(main())

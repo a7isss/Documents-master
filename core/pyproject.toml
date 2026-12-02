@@ -1,0 +1,15 @@
+[project]
+name = "forge"
+version = "0.1.0"
+description = "DocForge core engine - unified document tool facade over vendored engines"
+requires-python = ">=3.10"
+dependencies = [
+    "edit2docs",
+    "python-docx",
+    "openpyxl",
+    "pymupdf",
+    "pillow",
+]
+
+[project.scripts]
+forge = "forge.cli:main"
