@@ -1,5 +1,6 @@
 // DocForge GUI — Arabic RTL-first interface.
 import { invoke } from "@tauri-apps/api/core";
+import { renderSettings } from "./settings-ui";
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLButtonElement | HTMLSelectElement;
 const out = (msg: string, isPath = false) => {
@@ -42,3 +43,16 @@ async function runJob() {
 $("pick-input").addEventListener("click", () => pickFolder("input"));
 $("pick-output").addEventListener("click", () => pickFolder("output"));
 $("run").addEventListener("click", runJob);
+
+// tabs
+document.getElementById("tab-work")!.addEventListener("click", () => switchTab("work"));
+document.getElementById("tab-settings")!.addEventListener("click", () => switchTab("settings"));
+function switchTab(t: "work" | "settings") {
+  const work = document.getElementById("page-work")!;
+  const set = document.getElementById("page-settings")!;
+  const on = t === "work";
+  work.hidden = !on; set.hidden = on;
+  document.getElementById("tab-work")!.classList.toggle("active", on);
+  document.getElementById("tab-settings")!.classList.toggle("active", !on);
+  if (!on) renderSettings(set);
+}
