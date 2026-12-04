@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <title>دوك فورج — DocForge</title>
+    <link rel="stylesheet" href="src/styles.css" />
+  </head>
+  <body>
+    <main>
+      <h1>مصنع المستندات</h1>
+      <p class="sub">إنشاء وتحرير مستندات الأوفيس والـ PDF بأسلوب مؤسستك — بالعربية، من البداية للنهاية.</p>
+
+      <section class="card">
+        <label>مجلد الملفات (أو القوالب المرجعية)</label>
+        <div class="row">
+          <input id="input-folder" readonly placeholder="اضغط «اختيار» لتحديد المجلد" />
+          <button id="pick-input">اختيار…</button>
+        </div>
+
+        <label>مجلد الحفظ</label>
+        <div class="row">
+          <input id="output-folder" readonly placeholder="اضغط «اختيار» لتحديد المجلد" />
+          <button id="pick-output">اختيار…</button>
+        </div>
+
+        <label>ماذا تريد؟</label>
+        <select id="task">
+          <option value="bootstrap">تجهيز القوالب والنمط من ملفاتي (تجهيز كامل)</option>
+          <option value="create">إنشاء مستند جديد من القالب</option>
+          <option value="edit">تحرير ملفات موجودة</option>
+          <option value="stamp">ختم أو توقيع (سيتم سؤالك قبل التأكيد)</option>
+        </select>
+
+        <label>مفتاح API (Groq أو ما شابه — يُحفظ على جهازك فقط)</label>
+        <input id="api-key" type="password" placeholder="gsk_…" />
+
+        <button id="run" class="primary">ابدأ</button>
+      </section>
+
+      <section id="output" aria-live="polite"></section>
+    </main>
+    <script type="module" src="src/main.ts"></script>
+  </body>
+</html>
