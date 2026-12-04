@@ -51,7 +51,11 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
 - Arabic RTL UI: index.html (dir=rtl, Arabic copy), styles.css (RTL-first design), main.ts (folder pickers, task select, BYO API key field, output path always shown)
 - Rust bridge `lib.rs`: pick_folder (dialog plugin), run_job sidecar dispatch into `forge.cli` (env: PYTHONIOENCODING/PYTHONUTF8/FORGE_CORE), manifest folder path returned to UI; stamp task emits confirm-gate event (never stamps without user confirmation)
 - `core/forge/stamp.py`: PDF text/image stamping, new-file-only, position map, optional Arabic TTF via FORGE_ARABIC_FONT env (pymupdf)
-- BLOCKED (environment): **D: drive is 100% full (157 MB free)** — release build of Tauri cannot finish (os error 112). Need user to free disk space on D:, then `npm run tauri build` in app/docforge will complete.
+- Phase 3 build SUCCEEDED (2026-12-04): freed target cache (D: 1.9G->3.8G free), version-matched @tauri-apps/api ~2.11 and plugin-opener ~2.5.5 to the Rust crates, then `npm run tauri build` produced:
+  - `target/release/bundle/msi/docforge_0.1.0_x64_en-US.msi` (2.02 MiB)
+  - `target/release/bundle/nsis/docforge_0.1.0_x64-setup.exe` (1.35 MiB)
+- D: free space after build: 11 GB (build temp freed + vhdx compact side-effects). Blocker resolved.
+- Remaining Phase 3 polish: launch the exe once for a visual RTL check, wire stamp preview confirm dialog fully in UI
 - Capabilities fixed: removed invalid event:default, added dialog:default
 
 - `forge/` python package in D:/DocForge/core
@@ -67,7 +71,7 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
 ## Phase 5 — Tests, packaging, Arabic samples
 
 ## BLOCKERS
-- D: disk full (2026-12): Phase 3 build step requires free space on D:. Resume with `npm run tauri build` after cleanup; note Rust target/ dir eats ~1-2GB per build.
+- None. Disk blocker resolved (D: has ~11 GB free after cache cleanup + build).
 
 ## Open questions / TODO
 - User sample docs folder (Phase 4) — pending
