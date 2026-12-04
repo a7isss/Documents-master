@@ -41,9 +41,18 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
 - Env gotchas discovered: Windows cp1256 console needs PYTHONIOENCODING/PYTHONUTF8 (handled centrally in forge._io); readoc has no pptx reader (validate falls back); Git-Bash /d/ paths need conversion for Python
 - Git: repo initialized, remote origin https://github.com/a7isss/Documents-master.git, Phase0+1 pushed
 
-## Phase 2 (in progress) — OpenCode skill shell
-- `app/skill/forge/SKILL.md` written (frontmatter, non-negotiable rules, tool table, workflows, bootstrap contract, Arabic user-facing rules)
-- TODO: installation instructions into OpenCode form, packaging, smoke test in a real OpenCode session
+## Phase 2 COMPLETE — OpenCode skill shell
+- OpenCode native layout confirmed: `.opencode/skills/forge/SKILL.md` (project) + installed globally at `~/.config/opencode/skills/forge/` (OpenCode 1.19.4 present on this machine)
+- Core made self-contained: readoc scripts vendored into `core/forge/_vendor/readoc/` (no READOC_DIR dependency anymore)
+- Smoke test passed: outline -> guarded patch -> validate (byte_preserved + rtl_preserved + opens_cleanly) -> manifest, all green through the CLI the skill teaches
+
+## Phase 3 (in progress) — Tauri GUI shell + stamp/sign module
+- Scaffolded `app/docforge` (create-tauri-app, Tauri 2, vanilla-ts, identifier com.docforge.app)
+- Arabic RTL UI: index.html (dir=rtl, Arabic copy), styles.css (RTL-first design), main.ts (folder pickers, task select, BYO API key field, output path always shown)
+- Rust bridge `lib.rs`: pick_folder (dialog plugin), run_job sidecar dispatch into `forge.cli` (env: PYTHONIOENCODING/PYTHONUTF8/FORGE_CORE), manifest folder path returned to UI; stamp task emits confirm-gate event (never stamps without user confirmation)
+- `core/forge/stamp.py`: PDF text/image stamping, new-file-only, position map, optional Arabic TTF via FORGE_ARABIC_FONT env (pymupdf)
+- BLOCKED (environment): **D: drive is 100% full (157 MB free)** — release build of Tauri cannot finish (os error 112). Need user to free disk space on D:, then `npm run tauri build` in app/docforge will complete.
+- Capabilities fixed: removed invalid event:default, added dialog:default
 
 - `forge/` python package in D:/DocForge/core
   - unified tool façade: `read / search / outline / patch / build / validate / manifest` over vendored engines
@@ -56,6 +65,9 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
 ## Phase 3 — Tauri GUI shell + signing/stamp module (behind confirm prompt)
 ## Phase 4 — Bootstrap engine (style + glossary + template extraction, "جاهز" ready flag)
 ## Phase 5 — Tests, packaging, Arabic samples
+
+## BLOCKERS
+- D: disk full (2026-12): Phase 3 build step requires free space on D:. Resume with `npm run tauri build` after cleanup; note Rust target/ dir eats ~1-2GB per build.
 
 ## Open questions / TODO
 - User sample docs folder (Phase 4) — pending
