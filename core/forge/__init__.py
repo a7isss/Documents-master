@@ -7,3 +7,4 @@ All file <-> text operations preserve Arabic/RTL document properties.
 __version__ = "0.1.0"
 
 from .engine import read, search, outline, patch, validate, manifest  # noqa: F401
+from .bootstrap import bootstrap  # noqa: F401

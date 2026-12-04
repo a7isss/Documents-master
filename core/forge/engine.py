@@ -168,7 +168,8 @@ def manifest(output_dir: str, files: list[str]) -> dict:
         "missing": missing,
         "unix_dir_message": output_dir,
         "arabic_summary": {
-            "message": f"تم إنشاء {len(items)} ملف في المجلد التالي:",
+            "message": (f"تم إنشاء ملف واحد في المجلد التالي:" if len(items) == 1
+                        else f"تم إنشاء {len(items)} ملفات في المجلد التالي:"),
             "folder": output_dir,
             "files": [i["path"] for i in items],
         },

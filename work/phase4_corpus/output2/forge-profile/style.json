@@ -1,0 +1,43 @@
+{
+  "sources": {
+    "docx": 2,
+    "pptx": 2,
+    "pdf": 0
+  },
+  "docx": {
+    "default_font": null,
+    "default_size_pt": 11,
+    "margins_twips": {
+      "top": "1440",
+      "right": "1417",
+      "bottom": "1440",
+      "left": "1417",
+      "header": "720",
+      "footer": "720",
+      "gutter": "0"
+    },
+    "has_header": true,
+    "has_footer": true,
+    "header_text": [
+      "شركة أبو الوليد"
+    ],
+    "bidi_paragraphs": 12
+  },
+  "pptx": {
+    "theme_fonts": {
+      "majorFont": "Calibri",
+      "minorFont": "Calibri"
+    },
+    "theme_colors": {
+      "dk1": "1F497D",
+      "lt2": "EEECE1",
+      "accent1": "4F81BD",
+      "accent2": "C0504D",
+      "accent3": "9BBB59",
+      "accent4": "8064A2",
+      "accent5": "4BACC6",
+      "accent6": "F79646"
+    },
+    "layout_count": 11
+  }
+}

@@ -14,6 +14,7 @@ def main(argv=None):
         help="JSON file with edits (list)"); p.add_argument("--mode", default="auto", choices=["auto", "address", "text"]); p.add_argument("--out")
     p = sub.add_parser("validate"); p.add_argument("original"); p.add_argument("edited")
     p = sub.add_parser("manifest"); p.add_argument("folder"); p.add_argument("files", nargs="+")
+    p = sub.add_parser("bootstrap"); p.add_argument("folder"); p.add_argument("out")
     args = ap.parse_args(argv)
 
     if args.cmd == "read": r = engine.read(args.paths)
@@ -25,6 +26,9 @@ def main(argv=None):
         r = engine.patch(args.path, edits, mode=args.mode, out=args.out)
     elif args.cmd == "validate": r = engine.validate(args.original, args.edited)
     elif args.cmd == "manifest": r = engine.manifest(args.folder, args.files)
+    elif args.cmd == "bootstrap":
+        from .bootstrap import bootstrap
+        r = bootstrap(args.folder, args.out)
     print(json.dumps(r, ensure_ascii=False, indent=2))
     return 0 if r.get("ok") else 1
 

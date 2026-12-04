@@ -1,0 +1,20 @@
+{
+  "created": "2026-12-04T22:42:20",
+  "corpus": {
+    "root": "D:\\DocForge\\work\\phase4_corpus",
+    "docx": 1,
+    "pptx": 1,
+    "pdf": 0
+  },
+  "templates": [
+    "blank_document.docx",
+    "house_deck.pptx"
+  ],
+  "glossary_terms": 1,
+  "validation": {
+    "template_opens": true,
+    "rtl_ok": true,
+    "rtl_convention": "bidi paragraphs required on generation (captured in style.json)"
+  },
+  "ready": true
+}
