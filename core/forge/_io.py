@@ -1,7 +1,7 @@
 # Central UTF-8 handling for Windows consoles (cp1256 trap discovered in Phase 0)
 import os, sys, subprocess, json
 
-READOC_DIR = os.environ.get("READOC_DIR")  # dir containing the readoc family scripts
+READOC_DIR = os.environ.get("READOC_DIR") or os.path.join(os.path.dirname(__file__), "_vendor", "readoc")
 
 def utf8_env():
     env = os.environ.copy()

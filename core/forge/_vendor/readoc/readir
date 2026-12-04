@@ -1,0 +1,347 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.9"
+# dependencies = [
+#     "python-docx",
+#     "openpyxl",
+#     "pymupdf",
+# ]
+# ///
+# short-description: Explore, read, and search a folder of mixed documents.
+"""Read entire folders of documents — explore, read, and search across mixed file types."""
+
+import argparse
+import os
+import sys
+
+# The document readers, comment extractors, and structure-aware search live in a
+# sibling module shared with readoc. realpath() resolves the PATH / skills
+# symlinks back to the real bin/ directory so this import works in every launch
+# mode (direct, symlinked, or under uv).
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from _readlib import (
+    READABLE_ALL,
+    human_size,
+    read_file_content,
+    resolve_context,
+    search_file,
+)
+
+# --- Helpers ---
+
+
+def walk_files(root, max_depth=None, filter_exts=None, exclude_exts=None):
+    """Yield (relative_path, full_path, size) for files under root."""
+    root = os.path.abspath(root)
+    root_depth = root.rstrip(os.sep).count(os.sep)
+
+    for dirpath, dirnames, filenames in os.walk(root):
+        current_depth = dirpath.rstrip(os.sep).count(os.sep) - root_depth
+
+        dirnames.sort()
+        # --max-depth N means N levels of listing: 1 = top level only, 2 = one
+        # level of subdirectories, etc. (matching `find -maxdepth N`). Stop
+        # descending once the *children* would exceed that depth.
+        if max_depth is not None and current_depth + 1 >= max_depth:
+            dirnames.clear()
+
+        for fname in sorted(filenames):
+            ext = os.path.splitext(fname)[1].lower()
+            if filter_exts and ext not in filter_exts:
+                continue
+            if exclude_exts and ext in exclude_exts:
+                continue
+            full = os.path.join(dirpath, fname)
+            rel = os.path.relpath(full, root)
+            try:
+                size = os.path.getsize(full)
+            except OSError:
+                size = 0
+            yield rel, full, size
+
+
+def parse_extensions(ext_str):
+    """Parse 'md,csv,docx' into {'.md', '.csv', '.docx'}."""
+    if not ext_str:
+        return None
+    return {("." + e.strip().lstrip(".")).lower() for e in ext_str.split(",")}
+
+
+# --- Commands ---
+
+
+def cmd_tree(args):
+    root = os.path.abspath(args.path)
+    if not os.path.isdir(root):
+        print(f"Error: Not a directory: {args.path}", file=sys.stderr)
+        sys.exit(1)
+
+    filter_exts = parse_extensions(args.filter)
+    ext_counts = {}
+    total_size = 0
+    file_count = 0
+
+    current_dir = None
+    for rel, full, size in walk_files(root, args.max_depth, filter_exts):
+        file_dir = os.path.dirname(rel)
+        if file_dir != current_dir:
+            current_dir = file_dir
+            dir_label = file_dir if file_dir else "."
+            print(f"\n  {dir_label}/")
+
+        fname = os.path.basename(rel)
+        ext = os.path.splitext(fname)[1].lower()
+        print(f"    {fname:<50s} {human_size(size):>10s}")
+
+        ext_counts[ext] = ext_counts.get(ext, 0) + 1
+        total_size += size
+        file_count += 1
+
+    if file_count == 0:
+        print("  (no files found)")
+        return
+
+    if args.summary:
+        print(f"\n{'─' * 40}")
+        print(f"  {file_count} files, {human_size(total_size)} total\n")
+        for ext, count in sorted(ext_counts.items(), key=lambda x: -x[1]):
+            label = ext if ext else "(no ext)"
+            print(f"    {label:<10s} {count:>5d} files")
+
+
+def cmd_read(args):
+    root = os.path.abspath(args.path)
+    if not os.path.isdir(root):
+        print(f"Error: Not a directory: {args.path}", file=sys.stderr)
+        sys.exit(1)
+
+    filter_exts = parse_extensions(args.filter)
+    exclude_exts = parse_extensions(args.exclude)
+    max_size = args.max_size * 1024  # KB to bytes
+
+    skipped = []
+    read_count = 0
+
+    for rel, full, size in walk_files(root, args.max_depth, filter_exts, exclude_exts):
+        ext = os.path.splitext(rel)[1].lower()
+
+        if ext not in READABLE_ALL:
+            skipped.append((rel, "unsupported format"))
+            continue
+
+        if size > max_size:
+            skipped.append((rel, f"too large ({human_size(size)})"))
+            continue
+
+        content = read_file_content(full, include_comments=not args.no_comments)
+        if content is None:
+            skipped.append((rel, "read error"))
+            continue
+
+        print(f"{'═' * 60}")
+        print(f"  {rel} ({human_size(size)})")
+        print(f"{'═' * 60}")
+        print()
+        print(content)
+        print()
+        read_count += 1
+
+    if not args.no_skip_report and skipped:
+        print(f"\n{'─' * 60}")
+        print(f"  Skipped {len(skipped)} files:")
+        print(f"{'─' * 60}")
+        for rel, reason in skipped:
+            print(f"  {rel} — {reason}")
+
+    if read_count == 0 and not skipped:
+        print("  (no files found)")
+
+
+def cmd_search(args):
+    root = os.path.abspath(args.path)
+    if not os.path.isdir(root):
+        print(f"Error: Not a directory: {args.path}", file=sys.stderr)
+        sys.exit(1)
+
+    filter_exts = parse_extensions(args.filter)
+    mode, n = resolve_context(args)
+    include_comments = not args.no_comments
+    match_count = 0
+
+    for rel, full, size in walk_files(root, filter_exts=filter_exts):
+        ext = os.path.splitext(rel)[1].lower()
+        if ext not in READABLE_ALL:
+            continue
+        if size > 500 * 1024:
+            continue
+
+        match_count += search_file(
+            rel, full, ext, args.query, mode, n, args.context_rows, include_comments
+        )
+
+    if match_count == 0:
+        print(f"  No matches found for '{args.query}'")
+    else:
+        print(f"\n  {match_count} total match{'es' if match_count != 1 else ''}")
+
+
+# --- CLI ---
+
+HELP_TEXT = """\
+readir — Read entire folders of documents
+
+Usage:
+  readir tree <path>                  Show file tree with sizes
+  readir read <path>                  Concat all readable files
+  readir search <path> <query>        Search across all documents
+
+Examples:
+  readir tree ./docs --summary                 Tree with extension summary
+  readir tree ./docs --max-depth 1             Top level only (2 = one level deep)
+  readir tree ./docs --filter docx,pdf         Only show certain types
+
+  readir read ./docs                           Read everything readable
+  readir read ./docs --filter md,csv           Only read markdown and CSV
+  readir read ./docs --max-size 200            Skip files > 200 KB
+  readir read ./docs --exclude pdf             Skip PDFs
+  readir read ./docs --no-comments             Omit document comments
+
+  readir search ./docs "budget"                Search all docs for "budget"
+  readir search ./docs "risk" --context 5      5 lines of context (prose)
+  readir search ./docs "risk" --context-paragraphs 1   ± whole paragraphs
+  readir search ./docs "risk" --context-chars 120      ± character window
+  readir search ./docs "amount" --context-rows 3       ± rows (spreadsheets)
+  readir search ./docs "venue" --filter docx   Only search Word files
+
+Context modes (--context / --context-paragraphs / --context-chars) are mutually
+exclusive and apply to prose (.docx/.pdf/.md/...). Spreadsheets (.xlsx/.xlsm) are always
+searched cell-by-cell — each hit shows Sheet!Cell plus its column/row headers, and
+--context-rows controls how many surrounding rows are shown.
+
+Supported formats: .md .txt .csv .docx .xlsx .xlsm .pdf .json .yaml .yml
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="readir",
+        description="Read entire folders of documents",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Supported formats: .md .txt .csv .docx .xlsx .xlsm .pdf .json .yaml .yml",
+    )
+    subparsers = parser.add_subparsers(dest="command")
+
+    # help
+    subparsers.add_parser("help", help="Show detailed usage and examples")
+
+    # tree
+    p_tree = subparsers.add_parser("tree", help="Show file tree with sizes")
+    p_tree.add_argument("path", help="Directory to explore")
+    p_tree.add_argument(
+        "--max-depth",
+        type=int,
+        default=None,
+        help="Levels to list: 1 = top level only, 2 = one level deep, etc.",
+    )
+    p_tree.add_argument(
+        "--filter",
+        type=str,
+        default=None,
+        help="Only show these extensions (comma-separated, e.g. md,docx)",
+    )
+    p_tree.add_argument(
+        "--summary", action="store_true", help="Show extension/size summary"
+    )
+
+    # read
+    p_read = subparsers.add_parser("read", help="Concat all readable files")
+    p_read.add_argument("path", help="Directory to read")
+    p_read.add_argument(
+        "--max-depth",
+        type=int,
+        default=None,
+        help="Levels to list: 1 = top level only, 2 = one level deep, etc.",
+    )
+    p_read.add_argument(
+        "--filter",
+        type=str,
+        default=None,
+        help="Only read these extensions (comma-separated)",
+    )
+    p_read.add_argument(
+        "--exclude",
+        type=str,
+        default=None,
+        help="Skip these extensions (comma-separated)",
+    )
+    p_read.add_argument(
+        "--max-size",
+        type=int,
+        default=500,
+        help="Skip files larger than N KB (default: 500)",
+    )
+    p_read.add_argument(
+        "--no-skip-report", action="store_true", help="Suppress skipped files list"
+    )
+    p_read.add_argument(
+        "--no-comments",
+        action="store_true",
+        help="Omit document comments (included by default)",
+    )
+
+    # search
+    p_search = subparsers.add_parser("search", help="Search across all documents")
+    p_search.add_argument("path", help="Directory to search")
+    p_search.add_argument("query", help="Text to search for (case-insensitive)")
+    ctx = p_search.add_mutually_exclusive_group()
+    ctx.add_argument(
+        "--context",
+        type=int,
+        default=None,
+        help="Lines of context around prose matches (default: 2)",
+    )
+    ctx.add_argument(
+        "--context-paragraphs",
+        type=int,
+        default=None,
+        help="Whole paragraphs of context around prose matches",
+    )
+    ctx.add_argument(
+        "--context-chars",
+        type=int,
+        default=None,
+        help="Characters of context on each side of prose matches",
+    )
+    p_search.add_argument(
+        "--context-rows",
+        type=int,
+        default=2,
+        help="Rows of context around spreadsheet (.xlsx) matches (default: 2)",
+    )
+    p_search.add_argument(
+        "--filter",
+        type=str,
+        default=None,
+        help="Only search these extensions (comma-separated)",
+    )
+    p_search.add_argument(
+        "--no-comments",
+        action="store_true",
+        help="Don't search document comments (searched by default)",
+    )
+
+    args = parser.parse_args()
+
+    if args.command is None or args.command == "help":
+        print(HELP_TEXT)
+        sys.exit(0)
+    elif args.command == "tree":
+        cmd_tree(args)
+    elif args.command == "read":
+        cmd_read(args)
+    elif args.command == "search":
+        cmd_search(args)
+
+
+if __name__ == "__main__":
+    main()
