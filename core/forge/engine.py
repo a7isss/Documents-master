@@ -78,13 +78,21 @@ def patch_oxml(path: str, edits: list[dict], out: str | None = None) -> dict:
     bad = _ensure(path, ("docx", "xlsx", "pptx"))
     if bad: return {**bad, "tool": "patch"}
     args = {"doc": _norm(path), "edits": edits}
-    if out: args["output"] = out
+    in_place = out is None
+    if in_place:
+        out = _norm(path) + ".forge-tmp"
+    else:
+        out = _norm(out)
+    args["output"] = out
     from edit2docs import run_tool
     try:
         r = run_tool("set_doc_text", args)
+        if in_place:
+            os.replace(out, _norm(path))
+            out = _norm(path)
         return {"ok": bool(r.get("applied")) and not r.get("error"), "tool": "patch",
                 "applied": r.get("applied"), "results": r.get("results"),
-                "output_path": r.get("path"), "error": r.get("error")}
+                "output_path": out, "in_place": in_place, "error": r.get("error")}
     except Exception as e:
         return {"ok": False, "tool": "patch", "error": str(e)}
 

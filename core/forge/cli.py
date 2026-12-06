@@ -15,6 +15,7 @@ def main(argv=None):
     p = sub.add_parser("validate"); p.add_argument("original"); p.add_argument("edited")
     p = sub.add_parser("manifest"); p.add_argument("folder"); p.add_argument("files", nargs="+")
     p = sub.add_parser("bootstrap"); p.add_argument("folder"); p.add_argument("out")
+    p = sub.add_parser("agent"); p.add_argument("spec_file", help="JSON: {task, workdir, base_url, api_key, model}")
     args = ap.parse_args(argv)
 
     if args.cmd == "read": r = engine.read(args.paths)
@@ -29,6 +30,12 @@ def main(argv=None):
     elif args.cmd == "bootstrap":
         from .bootstrap import bootstrap
         r = bootstrap(args.folder, args.out)
+    elif args.cmd == "agent":
+        from .agents import run_pipeline, OpenAICompatClient
+        spec = json.load(open(args.spec_file, encoding="utf-8"))
+        os.chdir(spec["workdir"])
+        client = OpenAICompatClient(spec["base_url"], spec["api_key"], spec["model"])
+        r = run_pipeline(client, spec["task"], spec["workdir"])
     print(json.dumps(r, ensure_ascii=False, indent=2))
     return 0 if r.get("ok") else 1
 
