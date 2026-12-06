@@ -68,7 +68,25 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
 ## Phase 2 — OpenCode skill shell (SKILL.md + vendored CLIs) — see status above
 ## Phase 3 — Tauri GUI shell + signing/stamp module (behind confirm prompt)
 ## Phase 4 — Bootstrap engine (style + glossary + template extraction, "جاهز" ready flag)
-## Phase 5 — Tests, packaging, Arabic samples
+## Phase 4.5 COMPLETE — multi-agent pipeline + review round
+- `forge/agents.py`: OpenAI-compatible client (Groq-first, retry/backoff honoring retry-after, Arabic error messages) + tool registry (7 tools, Arabic descriptions) + 3 roles: المخطط (read-only), الكاتب (patch/validate), المراجع (validate/manifest)
+- Pipeline: planner → writer → reviewer with up to 2 REAL correction rounds (reviewer requests via «تصحيح مطلوب»); reviewer receives writer history; Arabic summary conditional on ok (no false success)
+- Gate: `work/phase_agents_gate.py` 12/12 PASS (offline scripted LLM — loop mechanics proven; real-Groq test pending key)
+- patch_oxml redesigned: in-place with QA gate — temp copy → QA (parts + RTL) → promote only on pass; stale/no-op → Arabic error; no tmp orphans; PermissionError → «أغلق الملف» message
+- REVIEW ROUND (independent agent): 20 findings, verdict NOT SHIP-READY → 3 blockers + 7 majors FIXED:
+  1 ✅ real stamp confirm gate (Rust native dialog, UI asks before anything runs)
+  2 ✅ GUI now dispatches the real agent pipeline (spec temp-file, wiped after)
+  3 ✅ in-place patch no longer voids validate (QA inside patch, pre-promote)
+  4 ✅ replace only on success + orphan cleanup
+  5-6 ✅ correction loop + reviewer history
+  7-9 ✅ retries, exception guard, requests dep
+  10 ✅ settings drive the pipeline (active provider base/model/key → env FORGE_API_KEY, never argv)
+  13 ✅ no os.chdir, spec validation with Arabic errors
+  17 ✅ SKILL.md refreshed (bootstrap command, agent command, in-place semantics)
+  18 ✅ Arabic plural grammar (١١ ملفًا)
+  DEFERRED (open): 11 bundled Python runtime (Phase 5 packaging), 12 plaintext settings (documented), 14 CSP/innerHTML hardening, 15 fine (marker added), 19 emoji RTL polish, 20 partial (PermissionError handled)
+- Installer rebuilt: `الكاتب_0.1.0_x64-setup.exe` (1.34 MiB) — includes settings page + agent dispatch
+- Note: gate fixtures are now copied/edited via explicit --out (in-place default caught a test-harness bug — proof the new semantics work)
 
 ## BLOCKERS
 - None. Disk blocker resolved (D: has ~11 GB free after cache cleanup + build).
