@@ -15,7 +15,8 @@ def main(argv=None):
     p = sub.add_parser("validate"); p.add_argument("original"); p.add_argument("edited")
     p = sub.add_parser("manifest"); p.add_argument("folder"); p.add_argument("files", nargs="+")
     p = sub.add_parser("bootstrap"); p.add_argument("folder"); p.add_argument("out")
-    p = sub.add_parser("agent"); p.add_argument("spec_file", help="JSON: {task, workdir, base_url, api_key, model}")
+    p = sub.add_parser("agent"); p.add_argument("spec_file", help="JSON: {task, workdir, base_url, model} — المفتاح يُقرأ من FORGE_API_KEY")
+    p = sub.add_parser("stamp"); p.add_argument("pdf"); p.add_argument("--text"); p.add_argument("--image"); p.add_argument("--out"); p.add_argument("--position", default="bottom-left")
     args = ap.parse_args(argv)
 
     if args.cmd == "read": r = engine.read(args.paths)
@@ -32,10 +33,23 @@ def main(argv=None):
         r = bootstrap(args.folder, args.out)
     elif args.cmd == "agent":
         from .agents import run_pipeline, OpenAICompatClient
-        spec = json.load(open(args.spec_file, encoding="utf-8"))
-        os.chdir(spec["workdir"])
-        client = OpenAICompatClient(spec["base_url"], spec["api_key"], spec["model"])
-        r = run_pipeline(client, spec["task"], spec["workdir"])
+        try:
+            spec = json.load(open(args.spec_file, encoding="utf-8"))
+            missing = [k for k in ("task", "workdir", "base_url", "model") if not spec.get(k)]
+            if missing:
+                r = {"ok": False, "error": f"حقول ناقصة في ملف المواصفات: {missing}"}
+            else:
+                api_key = os.environ.get("FORGE_API_KEY") or spec.get("api_key", "")
+                client = OpenAICompatClient(spec["base_url"], api_key, spec["model"])
+                r = run_pipeline(client, spec["task"], spec["workdir"])
+        except Exception as e:
+            r = {"ok": False, "error": str(e)}
+    elif args.cmd == "stamp":
+        from .stamp import stamp_pdf
+        r = stamp_pdf(args.pdf, text=args.text or None, image=args.image,
+                      position=args.position, out=args.out)
+        if not r.get("ok"):
+            r["error"] = r.get("error") or "فشل الختم"
     print(json.dumps(r, ensure_ascii=False, indent=2))
     return 0 if r.get("ok") else 1
 

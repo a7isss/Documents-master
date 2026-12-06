@@ -70,14 +70,18 @@ Patch spec shapes (auto mode detects backend by keys):
 
 **Searching**: use `search`/`search_folder` before reading whole files.
 
-**Bootstrap (extract from a folder of sample files):** say "جاهز" only after the
-style profile + glossary + template artifacts exist and a validation round on a
-scratch file passes. Until the standalone bootstrap tool lands (Phase 4), construct
-these artifacts manually from `outline` results (styles/sectPr/theme from the
-outline JSON) and save them under `<workspace>/forge-profile/`:
-- `style.json` — fonts, sizes, headings, margins, bidi conventions
-- `glossary.json` — recurring terms with preferred renderings
-- `templates/` — copied or derived blank shells
+**Bootstrap (extract from a folder of sample files):** run `py -m forge.cli bootstrap <folder> <out>`
+— it extracts the style profile, glossary, and template shells, validates them, and returns
+`ready: true` with the Arabic message «الإعداد اكتمل — جاهز للاستخدام». Review `style.json`
+and `glossary.json` with the user before generation; treat them as binding conventions.
+
+**Multi-agent pipeline (GUI parity):** `forge.cli agent <spec.json>` runs
+المخطط → الكاتب → المراجع with bounded correction rounds. Spec: `{task, workdir, base_url, model}`;
+the API key is read from the `FORGE_API_KEY` environment variable — never put keys in the spec file.
+
+**In-place patching:** `patch` without `--out` now edits the file in place after an
+internal QA gate (all package parts preserved, RTL markers intact). Pass `--out` when the
+user wants a separate output file. Never patch a file that is open in Word/Excel.
 
 Speak to the user in Arabic. Keep technical identifiers (paths, addresses, JSON)
 as-is.

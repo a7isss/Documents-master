@@ -35,6 +35,16 @@
           <option value="stamp">ختم أو توقيع (سيتم سؤالك قبل التأكيد)</option>
         </select>
 
+        <div id="wrap-task-text">
+          <label>اوصف المطلوب</label>
+          <input id="task-text" placeholder="مثال: عدّل نسبة النمو في جدول المبيعات إلى 9.1% وأعد توليد الملخص" />
+        </div>
+
+        <div id="wrap-stamp-text" style="display:none">
+          <label>نص الختم</label>
+          <input id="stamp-text" placeholder="مثال: مصدق — إدارة المالية" />
+        </div>
+
         <label>مفتاح API (Groq أو ما شابه — يُحفظ على جهازك فقط)</label>
         <input id="api-key" type="password" placeholder="gsk_…" />
 

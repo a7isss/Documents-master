@@ -9,6 +9,7 @@ dependencies = [
     "openpyxl",
     "pymupdf",
     "pillow",
+    "requests",
 ]
 
 [project.scripts]

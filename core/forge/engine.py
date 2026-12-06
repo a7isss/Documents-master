@@ -71,29 +71,61 @@ def patch_text(path: str, spec: list[dict] | dict, out: str | None = None) -> di
     code, stdout, err = _io.run_script("editdoc", args, stdin=spec_json)
     return {"ok": code == 0, "tool": "patch", "output": stdout, "stderr": err.strip() or None}
 
+def _qa_compare(original: str, candidate: str) -> dict:
+    """Internal QA: candidate must preserve all package parts and RTL markers."""
+    qa = {}
+    h0, h1 = _zip_hashes(original), _zip_hashes(candidate)
+    qa["missing_parts"] = sorted(n for n in h0 if n not in h1)
+    r0, r1 = _docx_rtl_counts(original), _docx_rtl_counts(candidate)
+    qa["rtl_ok"] = (not r0) or r0 == r1
+    qa["ok"] = not qa["missing_parts"] and qa["rtl_ok"]
+    return qa
+
 def patch_oxml(path: str, edits: list[dict], out: str | None = None) -> dict:
     """Address-based deterministic edits (edit2docs set_doc_text) for docx/xlsx/pptx.
-    Edits come from outline() addresses. Untouched package parts stay byte-identical.
-    Each edit may include old_text/old_value stale-guards; stale edits are reported, not applied."""
+    Default (out=None): IN-PLACE edit with a QA gate — the edit is written to a temp
+    copy, QA-checked against the original (all parts preserved, RTL markers intact),
+    and only promoted if QA passes. The original is never destroyed by a failed edit."""
     bad = _ensure(path, ("docx", "xlsx", "pptx"))
     if bad: return {**bad, "tool": "patch"}
-    args = {"doc": _norm(path), "edits": edits}
+    orig = _norm(path)
     in_place = out is None
-    if in_place:
-        out = _norm(path) + ".forge-tmp"
-    else:
-        out = _norm(out)
-    args["output"] = out
+    tmp = orig + ".forge-tmp" if in_place else _norm(out)
+    args = {"doc": orig, "edits": edits, "output": tmp}
     from edit2docs import run_tool
+    tmp_written = False
     try:
         r = run_tool("set_doc_text", args)
+        applied = r.get("applied", 0)
+        if applied and not r.get("error"):
+            tmp_written = os.path.exists(tmp) and os.path.getsize(tmp) > 0
+        if not applied or r.get("error"):
+            return {"ok": False, "tool": "patch",
+                    "error": r.get("error") or "لم يُطبَّق أي تعديل — تحقق من العناوين أو النص القديم",
+                    "applied": applied, "results": r.get("results")}
+        if not tmp_written:
+            return {"ok": False, "tool": "patch", "error": "فشل كتابة ملف التعديل"}
         if in_place:
-            os.replace(out, _norm(path))
-            out = _norm(path)
-        return {"ok": bool(r.get("applied")) and not r.get("error"), "tool": "patch",
-                "applied": r.get("applied"), "results": r.get("results"),
-                "output_path": out, "in_place": in_place, "error": r.get("error")}
+            qa = _qa_compare(orig, tmp)
+            if not qa["ok"]:
+                os.remove(tmp)
+                return {"ok": False, "tool": "patch", "error": "رفض التعديل: فحص السلامة لم يجتَز",
+                        "qa": qa}
+            try:
+                os.replace(tmp, orig)
+            except PermissionError:
+                os.remove(tmp)
+                return {"ok": False, "tool": "patch",
+                        "error": "تعذّر الحفظ — أغلق الملف في Word/Excel ثم أعد المحاولة"}
+            return {"ok": True, "tool": "patch", "applied": applied,
+                    "results": r.get("results"), "output_path": orig, "in_place": True,
+                    "qa": {"ok": True, "rtl_ok": qa["rtl_ok"]}}
+        return {"ok": True, "tool": "patch", "applied": applied,
+                "results": r.get("results"), "output_path": tmp, "in_place": False}
     except Exception as e:
+        if in_place and os.path.exists(tmp):
+            try: os.remove(tmp)
+            except OSError: pass
         return {"ok": False, "tool": "patch", "error": str(e)}
 
 def patch(path: str, edits: list[dict], mode: str = "auto", out: str | None = None) -> dict:
@@ -176,8 +208,9 @@ def manifest(output_dir: str, files: list[str]) -> dict:
         "missing": missing,
         "unix_dir_message": output_dir,
         "arabic_summary": {
-            "message": (f"تم إنشاء ملف واحد في المجلد التالي:" if len(items) == 1
-                        else f"تم إنشاء {len(items)} ملفات في المجلد التالي:"),
+            "message": ("تم إنشاء ملف واحد في المجلد التالي:" if len(items) == 1
+                        else (f"تم إنشاء {len(items)} ملفات في المجلد التالي:" if 2 <= len(items) <= 10
+                              else f"تم إنشاء {len(items)} ملفًا في المجلد التالي:")),
             "folder": output_dir,
             "files": [i["path"] for i in items],
         },

@@ -14,11 +14,11 @@ checks.append(("outline docx", outline(orig['docx'])['ok']))
 checks.append(("outline pptx", outline(orig['pptx'])['ok']))
 
 edited = {}
-e1 = patch(orig['docx'], [{"action": "replace", "table": 0, "row": 1, "col": 2, "new_text": "+9.1%", "old_text": "+8%"}], mode="address")
+e1 = patch(orig["docx"], [{"action": "replace", "table": 0, "row": 1, "col": 2, "new_text": "+9.1%", "old_text": "+8%"}], mode="address", out=f"{base}/docx_edited.docx")
 edited['docx'] = e1.get('output_path'); checks.append(("patch docx address-guarded", e1['ok']))
-e2 = patch(orig['xlsx'], [{"action": "set_cell", "sheet": "الميزانية", "cell": "B2", "value": 165000, "old_value": 150000}], mode="address")
+e2 = patch(orig["xlsx"], [{"action": "set_cell", "sheet": "الميزانية", "cell": "B2", "value": 165000, "old_value": 150000}], mode="address", out=f"{base}/xlsx_edited.xlsx")
 edited['xlsx'] = e2.get('output_path'); checks.append(("patch xlsx address-guarded", e2['ok']))
-e3 = patch(orig['pptx'], [{"slide": 0, "shape_id": 3, "para": 0, "new_text": "النقطة الأولى: نمو الإيرادات بنسبة 17.4%"}], mode="address")
+e3 = patch(orig["pptx"], [{"slide": 0, "shape_id": 3, "para": 0, "new_text": "النقطة الأولى: نمو الإيرادات بنسبة 17.4%"}], mode="address", out=f"{base}/pptx_edited.pptx")
 edited['pptx'] = e3.get('output_path'); checks.append(("patch pptx address-guarded", e3['ok']))
 
 for k in ('docx', 'xlsx', 'pptx'):
