@@ -6,54 +6,70 @@
     <link rel="stylesheet" href="src/styles.css" />
   </head>
   <body>
-    <nav class="tabs">
-      <button id="tab-work" class="tab active">العمل</button>
-      <button id="tab-settings" class="tab">الإعدادات</button>
-    </nav>
+    <aside id="sidebar">
+      <div class="brand"><img src="src/assets/logo.png" alt="" onerror="this.style.display='none'"/><b>الكاتب</b></div>
+      <button id="new-session" class="new-session">＋ مهمة جديدة</button>
+      <h3>الجلسات السابقة</h3>
+      <div id="sessions"></div>
+      <div class="sidebar-footer">
+        <button id="tab-work" class="link-btn">📋 العمل</button>
+        <button id="tab-settings" class="link-btn">⚙️ الإعدادات</button>
+      </div>
+    </aside>
+
     <main id="page-work">
-      <h1>الكاتب</h1>
-      <p class="sub">إنشاء وتحرير مستندات الأوفيس والـ PDF بأسلوب مؤسستك — بالعربية، من البداية للنهاية.</p>
+      <section class="hero" id="hero">
+        <h1>بمَ نخدمك اليوم؟</h1>
+        <textarea id="task-text" rows="3" placeholder="اوصف المطلوب… مثال: عدّل نسبة النمو في جدول المبيعات إلى 9.1% وأعد توليد الملخص"></textarea>
+      </section>
 
-      <section class="card">
-        <label>مجلد الملفات (أو القوالب المرجعية)</label>
+      <section class="card" id="run-card">
         <div class="row">
-          <input id="input-folder" readonly placeholder="اضغط «اختيار» لتحديد المجلد" />
-          <button id="pick-input">اختيار…</button>
+          <div class="field half">
+            <label>مجلد الملفات</label>
+            <div class="row"><input id="input-folder" readonly placeholder="اختر مجلد الملفات"/><button id="pick-input">اختيار…</button></div>
+          </div>
+          <div class="field half">
+            <label>مجلد الحفظ</label>
+            <div class="row"><input id="output-folder" readonly placeholder="اختر مجلد الحفظ"/><button id="pick-output">اختيار…</button></div>
+          </div>
         </div>
-
-        <label>مجلد الحفظ</label>
         <div class="row">
-          <input id="output-folder" readonly placeholder="اضغط «اختيار» لتحديد المجلد" />
-          <button id="pick-output">اختيار…</button>
+          <div class="field half">
+            <label>نوع المهمة</label>
+            <select id="task">
+              <option value="edit">تحرير ملفات موجودة</option>
+              <option value="create">إنشاء مستند جديد</option>
+              <option value="bootstrap">تجهيز النمط والقوالب من ملفاتي</option>
+              <option value="stamp">ختم أو توقيع (بعد تأكيدك)</option>
+            </select>
+          </div>
+          <div class="field half" id="wrap-stamp-text" style="display:none">
+            <label>نص الختم</label>
+            <input id="stamp-text" placeholder="مثال: مصدق — الإدارة المالية"/>
+          </div>
         </div>
-
-        <label>ماذا تريد؟</label>
-        <select id="task">
-          <option value="bootstrap">تجهيز القوالب والنمط من ملفاتي (تجهيز كامل)</option>
-          <option value="create">إنشاء مستند جديد من القالب</option>
-          <option value="edit">تحرير ملفات موجودة</option>
-          <option value="stamp">ختم أو توقيع (سيتم سؤالك قبل التأكيد)</option>
-        </select>
-
-        <div id="wrap-task-text">
-          <label>اوصف المطلوب</label>
-          <input id="task-text" placeholder="مثال: عدّل نسبة النمو في جدول المبيعات إلى 9.1% وأعد توليد الملخص" />
-        </div>
-
-        <div id="wrap-stamp-text" style="display:none">
-          <label>نص الختم</label>
-          <input id="stamp-text" placeholder="مثال: مصدق — إدارة المالية" />
-        </div>
-
-        <label>مفتاح API (Groq أو ما شابه — يُحفظ على جهازك فقط)</label>
-        <input id="api-key" type="password" placeholder="gsk_…" />
-
         <button id="run" class="primary">ابدأ</button>
       </section>
 
-      <section id="output" aria-live="polite"></section>
+      <section id="transcript" aria-live="polite"></section>
     </main>
+
     <main id="page-settings" hidden></main>
+
+    <!-- first-run onboarding -->
+    <div id="onboard" hidden>
+      <div class="onboard-card">
+        <h1>أهلًا بك في الكاتب</h1>
+        <p>مساعدك لإنشاء وتحرير مستندات الأوفيس والـ PDF بأسلوب مؤسستك — بالعربية، من البداية للنهاية.</p>
+        <p class="onboard-note">للبدء، نحتاج مفتاح خدمة ذكاء اصطناعي (مثل Groq). يُحفظ على جهازك فقط.</p>
+        <div class="onboard-actions">
+          <button id="onboard-key" class="primary">أدخل المفتاح الآن</button>
+          <button id="onboard-skip">لاحقًا</button>
+        </div>
+      </div>
+    </div>
+
     <script type="module" src="src/main.ts"></script>
   </body>
 </html>

@@ -1,62 +1,114 @@
-// الكاتب — work page logic: settings-driven provider, real stamp confirm gate.
+// الكاتب — main logic: sessions, onboarding, pipeline dispatch.
 import { invoke } from "@tauri-apps/api/core";
-import { load } from "./settings";
+import { load, save, addSession, hasKey, Settings, DEFAULTS } from "./settings";
 import { renderSettings } from "./settings-ui";
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLButtonElement | HTMLSelectElement;
-const out = (msg: string, isPath = false) => {
+let SETTINGS: Settings = structuredClone(DEFAULTS);
+
+const out = (msg: string, cls = "line") => {
   const el = document.createElement("div");
-  el.className = isPath ? "path-line" : "line";
+  el.className = cls;
   el.textContent = msg;
   el.setAttribute("dir", "auto");
-  $("output").appendChild(el);
+  $("transcript").appendChild(el);
 };
+
+async function renderSessions() {
+  const box = document.getElementById("sessions")!;
+  box.innerHTML = "";
+  if (!SETTINGS.sessions.length) {
+    box.innerHTML = `<div class="session-item"><span class="d">لا جلسات بعد — ابدأ أول مهمة</span></div>`;
+    return;
+  }
+  for (const s of SETTINGS.sessions) {
+    const el = document.createElement("button");
+    el.className = "session-item";
+    const badge = s.ok ? "✅" : "⚠️";
+    el.innerHTML = `<span class="t">${badge} ${s.task.slice(0, 40)}</span><span class="d">${s.date} · ${s.kind}</span>`;
+    el.addEventListener("click", () => {
+      out(`— ${s.date} —`);
+      out(s.task);
+      out(s.ok ? "أكتملت." : "لم تكتمل.");
+      out("📁 " + s.folder, "path-line");
+      s.files.forEach(f => out("   • " + f));
+    });
+    box.appendChild(el);
+  }
+}
+
+async function firstRunCheck(): Promise<Settings> {
+  SETTINGS = await load();
+  if (!SETTINGS.onboarded && !hasKey(SETTINGS)) {
+    $("onboard").hidden = false;
+  }
+  return SETTINGS;
+}
+
+$("onboard-key").addEventListener("click", async () => {
+  $("onboard").hidden = true;
+  switchTab("settings");
+});
+$("onboard-skip").addEventListener("click", async () => {
+  const st = await load();
+  st.onboarded = true;
+  await save(st);
+  SETTINGS = st;
+  $("onboard").hidden = true;
+});
 
 async function pickFolder(which: "input" | "output") {
   const title = which === "input" ? "اختر مجلد الملفات" : "اختر مجلد الحفظ";
   const p = await invoke<string | null>("pick_folder", { title });
-  if (p) $(`${which}-folder`).value = p;
-}
-
-async function activeProvider() {
-  const s = await load();
-  const p = s.providers.find(x => x.active) ?? s.providers[0];
-  return { base: p?.baseUrl ?? "", model: p?.model ?? "", key: p?.apiKey ?? $("api-key").value.trim() };
+  if (p) { $(`${which}-folder`).value = p; const st = await load(); st.folders[which] = p; await save(st); }
 }
 
 async function runJob() {
-  const input = $("input-folder").value;
-  const output = $("output-folder").value;
-  const task = $("task").value;
-  const prov = await activeProvider();
+  const input = ($("input-folder") as HTMLInputElement).value;
+  const output = ($("output-folder") as HTMLInputElement).value;
+  const task = ($("task") as HTMLSelectElement).value;
+  const taskText = ($("task-text") as unknown as HTMLTextAreaElement).value.trim();
+  const stampText = ($("stamp-text") as HTMLInputElement).value.trim();
 
+  if (task !== "bootstrap" && !taskText && task !== "stamp") {
+    out("اوصف المطلوب في خانة الوصف أولًا."); return;
+  }
   if (task === "stamp") {
-    const text = ($("stamp-text") as HTMLInputElement).value.trim();
-    if (!text) { out("اكتب نص الختم أولًا."); return; }
-    // REAL confirmation gate — nothing runs unless the user confirms.
+    if (!stampText) { out("اكتب نص الختم أولًا."); return; }
     const ok = await invoke<boolean>("confirm_stamp", {
-      summary: `سيتم ختم الملفات في «${input}» بالنص: «${text}» وحفظها في «${output}». هل تريد المتابعة؟`,
+      summary: `سيتم ختم الملفات في «${input}» بالنص: «${stampText}». هل تريد المتابعة؟`,
     });
     if (!ok) { out("أُلغي الختم بناءً على اختيارك."); return; }
-  } else if (task !== "bootstrap" && (!prov.base || !prov.model || !prov.key)) {
-    out("لم يكتمل إعداد المزود — افتح «الإعدادات» وأدخل عنوان الخدمة والموديل والمفتاح.");
-    return;
+  }
+  if (!input || !output) { out("الرجاء اختيار مجلد الملفات ومجلد الحفظ."); return; }
+
+  SETTINGS = await load();
+  const prov = SETTINGS.providers.find(p => p.active) ?? SETTINGS.providers[0];
+  if (task !== "bootstrap" && (!prov.baseUrl || !prov.model || !prov.apiKey.trim())) {
+    out("لم يُضبط مفتاح API بعد — افتح «الإعدادات» وأدخله."); return;
   }
 
-  if (!input || !output) { out("الرجاء اختيار مجلد الملفات ومجلد الحفظ."); return; }
   $("run").disabled = true;
   out("جارٍ العمل…");
+  const step = (m: string) => out(m, "step");
   try {
+    step("🧠 المخطط يقرأ طلبك ويفحص الملفات…");
     const res = await invoke<any>("run_job", {
       inputFolder: input, outputFolder: output, task,
-      taskText: task === "stamp" ? ($("stamp-text") as HTMLInputElement).value.trim()
-        : ($("task-text") as HTMLInputElement).value.trim() || task,
-      baseUrl: prov.base, model: prov.model, apiKey: prov.key,
+      taskText: task === "stamp" ? stampText : taskText,
+      baseUrl: prov.baseUrl, model: prov.model, apiKey: prov.apiKey.trim(),
     });
+    step(res.ok === false ? "⚠️ انتهت المعالجة مع تنبيهات." : "🛠️ الكاتب نفّذ التعديلات والمراجع اعتمدها.");
     out((res.ok === false ? "⚠️ " : "✅ ") + res.message);
-    out("📁 " + res.folder, true);
-    res.files?.forEach((f: string) => out("   • " + f));
+    out("📁 " + res.folder, "path-line");
+    (res.files ?? []).forEach((f: string) => out("   • " + f));
     if (res.raw?.review) out("ملاحظات المراجع: " + res.raw.review);
+    SETTINGS = await addSession({
+      id: crypto.randomUUID(), date: new Date().toLocaleString("ar"),
+      task: task === "stamp" ? `ختم: ${stampText}` : taskText || task,
+      kind: task, folder: res.folder, files: res.files ?? [], ok: res.ok !== false,
+    });
+    await renderSessions();
   } catch (e) {
     out("❌ " + String(e));
   } finally {
@@ -66,25 +118,30 @@ async function runJob() {
 
 function updateTaskFields() {
   const t = ($("task") as HTMLSelectElement).value;
-  ($("task-text") as HTMLElement).parentElement!.style.display = (t === "create" || t === "edit") ? "" : "none";
-  ($("stamp-text") as HTMLElement).parentElement!.style.display = t === "stamp" ? "" : "none";
+  ($("wrap-stamp-text") as HTMLElement).style.display = t === "stamp" ? "" : "none";
 }
 
 $("pick-input").addEventListener("click", () => pickFolder("input"));
 $("pick-output").addEventListener("click", () => pickFolder("output"));
 $("run").addEventListener("click", runJob);
 $("task").addEventListener("change", updateTaskFields);
-updateTaskFields();
+$("new-session").addEventListener("click", () => { $("transcript").innerHTML = ""; $("task-text").value = ""; });
 
-// tabs
-document.getElementById("tab-work")!.addEventListener("click", () => switchTab("work"));
-document.getElementById("tab-settings")!.addEventListener("click", () => switchTab("settings"));
+// sidebar footer navigation
 function switchTab(t: "work" | "settings") {
   const work = document.getElementById("page-work")!;
   const set = document.getElementById("page-settings")!;
   const on = t === "work";
   work.hidden = !on; set.hidden = on;
-  document.getElementById("tab-work")!.classList.toggle("active", on);
-  document.getElementById("tab-settings")!.classList.toggle("active", !on);
   if (!on) renderSettings(set);
 }
+document.getElementById("tab-settings")!.addEventListener("click", () => switchTab("settings"));
+document.getElementById("tab-work")!.addEventListener("click", () => switchTab("work"));
+
+(async () => {
+  await firstRunCheck();
+  const st = await firstRunCheck();
+  if (st.folders.input) ($("input-folder") as HTMLInputElement).value = st.folders.input;
+  if (st.folders.output) ($("output-folder") as HTMLInputElement).value = st.folders.output;
+  await renderSessions();
+})();

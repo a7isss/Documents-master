@@ -4,10 +4,11 @@ const esc = (v: string) =>
   v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // الكاتب — settings tab UI (Arabic RTL)
-import { load, save, Settings } from "./settings";
+import { load, save, Settings, hasKey } from "./settings";
 
 export async function renderSettings(container: HTMLElement) {
   const s = await load();
+  if (hasKey(s) && !s.onboarded) { s.onboarded = true; await save(s); }
   container.innerHTML = "";
 
   const sec = (title: string) => {
