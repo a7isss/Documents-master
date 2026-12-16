@@ -94,3 +94,13 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
 ## Open questions / TODO
 - User sample docs folder (Phase 4) — pending
 - Groq key needed for LLM-verb tests (Phase 1 optional, Phase 3 proper) — request at build time only
+
+## UX overhaul (post-review, user feedback) — 2026-12
+- WORK SCREEN was a bare form shown every launch — unacceptable. Redesigned as an agent workspace:
+  - Sessions sidebar (الجلسات السابقة): last 100 jobs with task, date, status; click to review outputs; «مهمة جديدة» resets
+  - Transcript pane: pipeline narration (المخطط/الكاتب/المراجع steps) + manifest with the output folder highlighted
+  - Hero-style task description box as the primary input
+- First-run onboarding modal (أهلًا بك في الكاتب): prompts for API key → jumps to Settings; marked onboarded once key saved (or skipped)
+- API key REMOVED from work screen — providers/keys live in Settings only (professional flow)
+- Fixes found during visual verification: [hidden] CSS guard (empty settings pane was rendering beside work area), stale tab listener crash on startup
+- Installer: الكاتب_0.1.0_x64-setup.exe (138 MB, bundled Python, zero prerequisites) — rebuilt & pushed
