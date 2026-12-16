@@ -1,0 +1,16 @@
+pyproject.toml
+forge/__init__.py
+forge/_io.py
+forge/agents.py
+forge/bootstrap.py
+forge/cli.py
+forge/engine.py
+forge/stamp.py
+forge.egg-info/PKG-INFO
+forge.egg-info/SOURCES.txt
+forge.egg-info/dependency_links.txt
+forge.egg-info/entry_points.txt
+forge.egg-info/requires.txt
+forge.egg-info/top_level.txt
+forge/_vendor/readoc/_readlib.py
+forge/_vendor/readoc/_xlsxzip.py

@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: forge
+Version: 0.1.0
+Summary: DocForge core engine - unified document tool facade over vendored engines
+Requires-Python: >=3.10
+Requires-Dist: edit2docs
+Requires-Dist: python-docx
+Requires-Dist: openpyxl
+Requires-Dist: pymupdf
+Requires-Dist: pillow
+Requires-Dist: requests

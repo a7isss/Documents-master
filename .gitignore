@@ -3,3 +3,6 @@ work/phase0/out/
 repos/
 __pycache__/
 *.pyc
+app/docforge/src-tauri/resources/python/
+app/docforge/dist/
+app/docforge/node_modules/

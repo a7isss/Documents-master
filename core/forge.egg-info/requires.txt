@@ -1,0 +1,6 @@
+edit2docs
+python-docx
+openpyxl
+pymupdf
+pillow
+requests

@@ -1,11 +1,21 @@
 use std::process::{Command, Stdio};
-
-pub mod settings;
-use tauri::Emitter;
+use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
-fn python() -> String {
-    std::env::var("FORGE_PY").unwrap_or_else(|_| "python".into())
+pub mod settings;
+
+fn python(app: &tauri::AppHandle) -> String {
+    // 1. explicit override  2. bundled runtime (installer)  3. system python
+    if let Ok(p) = std::env::var("FORGE_PY") {
+        return p;
+    }
+    if let Ok(res) = app.path().resource_dir() {
+        let bundled = res.join("resources/python/python.exe");
+        if bundled.exists() {
+            return bundled.to_string_lossy().into_owned();
+        }
+    }
+    "python".into()
 }
 
 fn core_env(api_key: Option<&str>) -> Vec<(String, String)> {
@@ -23,8 +33,8 @@ fn core_env(api_key: Option<&str>) -> Vec<(String, String)> {
     env
 }
 
-fn run_core(args: &[&str], api_key: Option<&str>) -> Result<serde_json::Value, String> {
-    let out = Command::new(python())
+fn run_core(app: &tauri::AppHandle, args: &[&str], api_key: Option<&str>) -> Result<serde_json::Value, String> {
+    let out = Command::new(python(app))
         .args(["-m", "forge.cli"])
         .args(args)
         .envs(core_env(api_key))
@@ -59,6 +69,7 @@ fn confirm_stamp(app: tauri::AppHandle, summary: String) -> bool {
 
 #[tauri::command]
 fn run_job(
+    app: tauri::AppHandle,
     input_folder: String,
     output_folder: String,
     task: String,
@@ -70,13 +81,13 @@ fn run_job(
     let _ = std::fs::create_dir_all(&output_folder);
 
     let r = match task.as_str() {
-        "bootstrap" => run_core(&["bootstrap", &input_folder, &output_folder], None),
+        "bootstrap" => run_core(&app, &["bootstrap", &input_folder, &output_folder], None),
         "stamp" => {
             // double gate: frontend confirms + here we refuse without explicit text/image
             if task_text.trim().is_empty() {
                 return Err("نص الختم فارغ — اكتب نص الختم أولًا".into());
             }
-            run_core(&["stamp", &input_folder, "--text", &task_text, "--out",
+            run_core(&app, &["stamp", &input_folder, "--text", &task_text, "--out",
                        &format!("{}/{}_stamped.pdf", output_folder.trim_end_matches(['\\','/']),
                                 std::path::Path::new(&input_folder).file_stem().and_then(|s| s.to_str()).unwrap_or("doc"))],
                      None)
@@ -90,7 +101,7 @@ fn run_job(
             let spec_path = std::env::temp_dir().join("alkatib-agent-spec.json");
             std::fs::write(&spec_path, serde_json::to_string_pretty(&spec).unwrap())
                 .map_err(|e| e.to_string())?;
-            let res = run_core(&["agent", &spec_path.to_string_lossy()], Some(&api_key));
+            let res = run_core(&app, &["agent", &spec_path.to_string_lossy()], Some(&api_key));
             let _ = std::fs::remove_file(&spec_path); // wipe spec (contains task details)
             res
         }
@@ -115,7 +126,3 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
-
-// keep Emitter import used if future events are added
-#[allow(dead_code)]
-fn _emit_hint(app: &tauri::AppHandle) { let _ = app.emit("noop", ()); }

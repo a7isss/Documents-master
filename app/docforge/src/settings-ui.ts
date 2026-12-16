@@ -1,4 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
+
+const esc = (v: string) =>
+  v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 // الكاتب — settings tab UI (Arabic RTL)
 import { load, save, Settings } from "./settings";
 
@@ -21,10 +25,10 @@ export async function renderSettings(container: HTMLElement) {
     row.className = "provider-row";
     row.innerHTML = `
       <label class="inline"><input type="radio" name="active-provider" ${p.active ? "checked" : ""}/> مفعّل</label>
-      <input class="p-name" value="${p.name}" placeholder="الاسم"/>
-      <input class="p-url" dir="ltr" value="${p.baseUrl}" placeholder="https://api.groq.com/openai/v1"/>
-      <input class="p-key" dir="ltr" type="password" value="${p.apiKey}" placeholder="مفتاح API (يُحفظ على جهازك فقط)"/>
-      <input class="p-model" dir="ltr" value="${p.model}" placeholder="اسم الموديل"/>
+      <input class="p-name" value="${esc(p.name)}" placeholder="الاسم"/>
+      <input class="p-url" dir="ltr" value="${esc(p.baseUrl)}" placeholder="https://api.groq.com/openai/v1"/>
+      <input class="p-key" dir="ltr" type="password" value="${esc(p.apiKey)}" placeholder="مفتاح API (يُحفظ على جهازك فقط)"/>
+      <input class="p-model" dir="ltr" value="${esc(p.model)}" placeholder="اسم الموديل"/>
       <button class="p-del">حذف</button>`;
     row.querySelector(".p-del")!.addEventListener("click", () => { s.providers.splice(i, 1); save(s).then(() => renderSettings(container)); });
     row.querySelectorAll("input").forEach(inp => inp.addEventListener("change", () => {
