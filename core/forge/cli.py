@@ -17,6 +17,7 @@ def main(argv=None):
     p = sub.add_parser("bootstrap"); p.add_argument("folder"); p.add_argument("out")
     p = sub.add_parser("agent"); p.add_argument("spec_file", help="JSON: {task, workdir, base_url, model} — المفتاح يُقرأ من FORGE_API_KEY")
     p = sub.add_parser("stamp"); p.add_argument("pdf"); p.add_argument("--text"); p.add_argument("--image"); p.add_argument("--out"); p.add_argument("--position", default="bottom-left")
+    p = sub.add_parser("capture"); p.add_argument("folder"); p.add_argument("out"); p.add_argument("--base-url"); p.add_argument("--model")
     args = ap.parse_args(argv)
 
     if args.cmd == "read": r = engine.read(args.paths)
@@ -50,6 +51,9 @@ def main(argv=None):
                       position=args.position, out=args.out)
         if not r.get("ok"):
             r["error"] = r.get("error") or "فشل الختم"
+    elif args.cmd == "capture":
+        from .forms import capture
+        r = capture(args.folder, args.out, args.base_url or "", args.model or "")
     print(json.dumps(r, ensure_ascii=False, indent=2))
     return 0 if r.get("ok") else 1
 

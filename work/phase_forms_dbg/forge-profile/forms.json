@@ -1,0 +1,94 @@
+{
+  "captured": 6,
+  "via_llm": 0,
+  "doc_types": [
+    "arabic_deck",
+    "blank_document",
+    "house_deck",
+    "تقرير_سنوي"
+  ],
+  "forms": [
+    {
+      "doc_type": "تقرير_سنوي",
+      "sections": [],
+      "fields": [],
+      "tone": "",
+      "phrases": [],
+      "rtl_notes": "تعذّر التحليل الذكي: تعذّر الاتصال بالمزود (رمز 401) — تحقق من المفتاح أو حاول لاحقًا",
+      "_source": "تقرير_سنوي.docx",
+      "_via_llm": false
+    },
+    {
+      "doc_type": "blank_document",
+      "sections": [],
+      "fields": [],
+      "tone": "",
+      "phrases": [],
+      "rtl_notes": "تعذّر التحليل الذكي: تعذّر الاتصال بالمزود (رمز 401) — تحقق من المفتاح أو حاول لاحقًا",
+      "_source": "blank_document.docx",
+      "_via_llm": false
+    },
+    {
+      "doc_type": "blank_document",
+      "sections": [],
+      "fields": [],
+      "tone": "",
+      "phrases": [],
+      "rtl_notes": "تعذّر التحليل الذكي: تعذّر الاتصال بالمزود (رمز 401) — تحقق من المفتاح أو حاول لاحقًا",
+      "_source": "blank_document.docx",
+      "_via_llm": false
+    },
+    {
+      "doc_type": "arabic_deck",
+      "sections": [],
+      "fields": [],
+      "tone": "",
+      "phrases": [],
+      "rtl_notes": "تعذّر التحليل الذكي: تعذّر الاتصال بالمزود (رمز 401) — تحقق من المفتاح أو حاول لاحقًا",
+      "_source": "arabic_deck.pptx",
+      "_via_llm": false
+    },
+    {
+      "doc_type": "house_deck",
+      "sections": [],
+      "fields": [],
+      "tone": "",
+      "phrases": [],
+      "rtl_notes": "تعذّر التحليل الذكي: تعذّر الاتصال بالمزود (رمز 401) — تحقق من المفتاح أو حاول لاحقًا",
+      "_source": "house_deck.pptx",
+      "_via_llm": false
+    },
+    {
+      "doc_type": "house_deck",
+      "sections": [],
+      "fields": [],
+      "tone": "",
+      "phrases": [],
+      "rtl_notes": "تعذّر التحليل الذكي: تعذّر الاتصال بالمزود (رمز 401) — تحقق من المفتاح أو حاول لاحقًا",
+      "_source": "house_deck.pptx",
+      "_via_llm": false
+    }
+  ],
+  "samples": {
+    "fonts": [],
+    "colors": [
+      "1F497D",
+      "4BACC6",
+      "4F81BD",
+      "8064A2",
+      "9BBB59",
+      "C0504D",
+      "EEECE1",
+      "F79646"
+    ],
+    "headings": [
+      "تقرير المبيعات الربع الأول"
+    ],
+    "header_footer": [
+      "شركة أبو الوليد",
+      "شركة أبو الوليد",
+      "شركة أبو الوليد"
+    ],
+    "doc_count": 6
+  }
+}

@@ -1,0 +1,126 @@
+{
+  "captured": 2,
+  "via_llm": 2,
+  "doc_types": [
+    "تقرير مبيعات"
+  ],
+  "forms": [
+    {
+      "doc_type": "تقرير مبيعات",
+      "sections": [
+        "التوقيع",
+        "الملخص",
+        "الجدول",
+        "الملاحق"
+      ],
+      "fields": [
+        {
+          "key": "branch_name",
+          "label": "الفرع",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "revenue",
+          "label": "الإيرادات",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "growth_pct",
+          "label": "النمو",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "report_date",
+          "label": "تاريخ التقرير",
+          "type": "date",
+          "required": true
+        }
+      ],
+      "tone": "إداري رسمي",
+      "phrases": [
+        "يُرفق البيان التفصيلي",
+        "يحتفظ بحق الاطلاع"
+      ],
+      "rtl_notes": "فقرات bidi كاملة",
+      "_source": "تقرير_سنوي.docx",
+      "_via_llm": true
+    },
+    {
+      "doc_type": "تقرير مبيعات",
+      "sections": [
+        "التوقيع",
+        "الملخص",
+        "الجدول",
+        "الملاحق"
+      ],
+      "fields": [
+        {
+          "key": "branch_name",
+          "label": "الفرع",
+          "type": "text",
+          "required": true
+        },
+        {
+          "key": "revenue",
+          "label": "الإيرادات",
+          "type": "money",
+          "required": true
+        },
+        {
+          "key": "growth_pct",
+          "label": "النمو",
+          "type": "number",
+          "required": false
+        },
+        {
+          "key": "report_date",
+          "label": "تاريخ التقرير",
+          "type": "date",
+          "required": true
+        }
+      ],
+      "tone": "إداري رسمي",
+      "phrases": [
+        "يُرفق البيان التفصيلي",
+        "يحتفظ بحق الاطلاع"
+      ],
+      "rtl_notes": "فقرات bidi كاملة",
+      "_source": "arabic_deck.pptx",
+      "_via_llm": true
+    }
+  ],
+  "samples": {
+    "fonts": [
+      "Angsana New",
+      "Arial",
+      "Calibri",
+      "Cambria",
+      "Cordia New",
+      "Courier",
+      "DaunPenh",
+      "DokChampa"
+    ],
+    "colors": [
+      "1F497D",
+      "4BACC6",
+      "4F81BD",
+      "8064A2",
+      "9BBB59",
+      "C0504D",
+      "EEECE1",
+      "F79646"
+    ],
+    "headings": [
+      "تقرير المبيعات الربع الأول"
+    ],
+    "header_footer": [
+      "شركة أبو الوليد",
+      "شركة أبو الوليد",
+      "شركة أبو الوليد"
+    ],
+    "doc_count": 6
+  }
+}

@@ -107,21 +107,44 @@ fn run_job(
         }
     }?;
 
-    let files: Vec<String> = r.get("manifest").and_then(|m| m.get("files")).and_then(|f| f.as_array())
+    // bootstrap: attach the harvested profile (style/samples/forms) for the sample pane
+    let mut payload = r.clone();
+    if task == "bootstrap" {
+        let prof = format!("{}/forge-profile", output_folder.trim_end_matches(['\\', '/']));
+        let read_json = |name: &str| -> serde_json::Value {
+            std::fs::read_to_string(format!("{}/{}", prof, name))
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or(serde_json::Value::Null)
+        };
+        payload["profile"] = serde_json::json!({
+            "style": read_json("style.json"),
+            "forms": read_json("forms.json"),
+            "profile": read_json("profile.json"),
+        });
+    }
+
+    let files: Vec<String> = payload.get("manifest").and_then(|m| m.get("files")).and_then(|f| f.as_array())
         .map(|a| a.iter().filter_map(|f| f.get("path").and_then(|p| p.as_str()).map(String::from)).collect())
         .unwrap_or_default();
-    let folder = r.get("arabic_summary").and_then(|s| s.get("folder")).and_then(|f| f.as_str())
+    let folder = payload.get("arabic_summary").and_then(|s| s.get("folder")).and_then(|f| f.as_str())
         .map(String::from).unwrap_or_else(|| output_folder.clone());
-    let message = r.get("arabic_summary").and_then(|s| s.get("message")).and_then(|m| m.as_str())
+    let message = payload.get("arabic_summary").and_then(|s| s.get("message")).and_then(|m| m.as_str())
         .map(String::from).unwrap_or_else(|| "انتهت المعالجة.".into());
-    Ok(serde_json::json!({ "folder": folder, "message": message, "files": files, "ok": r.get("ok"), "raw": r }))
+    Ok(serde_json::json!({ "folder": folder, "message": message, "files": files, "ok": payload.get("ok"), "profile": payload.get("profile"), "raw": payload }))
+}
+
+// Rust: run the capture model (LLM-assisted style & forms extraction)
+#[tauri::command]
+fn capture_forms(app: tauri::AppHandle, folder: String, output: String, base_url: String, model: String, api_key: String) -> Result<serde_json::Value, String> {
+    run_core(&app, &["capture", &folder, &output, "--base-url", &base_url, "--model", &model], Some(&api_key))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![pick_folder, run_job, confirm_stamp,
+        .invoke_handler(tauri::generate_handler![pick_folder, run_job, confirm_stamp, capture_forms,
             settings::save_settings, settings::load_settings])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

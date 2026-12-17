@@ -2,6 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { load, save, addSession, hasKey, Settings, DEFAULTS } from "./settings";
 import { renderSettings } from "./settings-ui";
+import { renderSamplePane } from "./samples-pane";
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLButtonElement | HTMLSelectElement;
 let SETTINGS: Settings = structuredClone(DEFAULTS);
@@ -103,6 +104,7 @@ async function runJob() {
     out("📁 " + res.folder, "path-line");
     (res.files ?? []).forEach((f: string) => out("   • " + f));
     if (res.raw?.review) out("ملاحظات المراجع: " + res.raw.review);
+    if (res.profile) await renderSamplePane(document.getElementById("transcript")!, res.profile);
     SETTINGS = await addSession({
       id: crypto.randomUUID(), date: new Date().toLocaleString("ar"),
       task: task === "stamp" ? `ختم: ${stampText}` : taskText || task,
