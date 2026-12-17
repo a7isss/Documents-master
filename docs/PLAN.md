@@ -104,3 +104,11 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
 - API key REMOVED from work screen — providers/keys live in Settings only (professional flow)
 - Fixes found during visual verification: [hidden] CSS guard (empty settings pane was rendering beside work area), stale tab listener crash on startup
 - Installer: الكاتب_0.1.0_x64-setup.exe (138 MB, bundled Python, zero prerequisites) — rebuilt & pushed
+
+## DELIVERY — SHIP verdict (2026-12-17)
+- Review round 1: NO-SHIP (2 blockers + 6 majors) → all fixed
+- Review round 2: NO-SHIP (stale bundled runtime caught; 4 findings) → all fixed
+- Review round 3: **SHIP** — all round-2 blockers verified fixed by execution; gates green (11/11, 12/12, 9/9); bundled runtime passes read/capture/stamp self-tests with zero env injection; Arabic stamping produces shaped RTL glyphs; server-side stamp gate in lib.rs
+- Round-3 polish applied: cli stdout reconfigure (cp1256 belt-and-braces), dead confirm_stamp command removed
+- Final artifact: الكاتب_0.1.0_x64-setup.exe (139 MB, NSIS, bundled Python 3.12.8 + all engines + Amiri)
+- Disclosed deferrals: live agent-step streaming in GUI, A2A protocol, plain-JSON local key storage, bootstrap tuning on real corpus
