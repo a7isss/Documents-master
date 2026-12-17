@@ -161,7 +161,7 @@ fn capture_forms(app: tauri::AppHandle, folder: String, output: String, base_url
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![pick_folder, run_job, confirm_stamp, capture_forms,
+        .invoke_handler(tauri::generate_handler![pick_folder, run_job, capture_forms,
             settings::save_settings, settings::load_settings])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

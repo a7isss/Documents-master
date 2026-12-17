@@ -4,6 +4,10 @@ import sys, os, json, argparse
 from . import engine
 
 def main(argv=None):
+    # belt & braces: never die on a cp1256 console even with zero env
+    for stream in (sys.stdout, sys.stderr):
+        if stream and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(prog="forge", description="DocForge core engine")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("read"); p.add_argument("paths", nargs="+")
