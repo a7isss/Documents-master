@@ -43,9 +43,9 @@ fn run_core(app: &tauri::AppHandle, args: &[&str], api_key: Option<&str>) -> Res
         .output()
         .map_err(|e| format!("فشل تشغيل محرك الكاتب — تأكد من تثبيت بايثون: {e}"))?;
     if !out.status.success() {
-        return Err(format!("core error: {}", String::from_utf8_lossy(&out.stderr)));
+        return Err(format!("فشل محرك المعالجة: {}", String::from_utf8_lossy(&out.stderr)));
     }
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("bad core json: {e}"))
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("مخرجات غير صالحة من المحرك: {e}"))
 }
 
 #[tauri::command]
@@ -98,7 +98,7 @@ fn run_job(
                 "task": task_text, "workdir": input_folder,
                 "base_url": base_url, "model": model
             });
-            let spec_path = std::env::temp_dir().join("alkatib-agent-spec.json");
+            let spec_path = std::env::temp_dir().join(format!("alkatib-spec-{}.json", std::process::id()));
             std::fs::write(&spec_path, serde_json::to_string_pretty(&spec).unwrap())
                 .map_err(|e| e.to_string())?;
             let res = run_core(&app, &["agent", &spec_path.to_string_lossy()], Some(&api_key));

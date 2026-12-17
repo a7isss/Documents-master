@@ -1,6 +1,9 @@
 // الكاتب — sample pane: renders harvested style + forms after bootstrap/capture.
 import { invoke } from "@tauri-apps/api/core";
 
+const esc = (v: unknown) =>
+  String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 type FormSchema = {
   doc_type?: string; sections?: string[]; tone?: string;
   fields?: { key: string; label: string; type: string; required: boolean }[];
@@ -31,8 +34,8 @@ export async function renderSamplePane(container: HTMLElement, profile: any) {
     samples.fonts.slice(0, 6).forEach(f => {
       const el = document.createElement("div");
       el.className = "font-sample";
-      el.style.fontFamily = `"${f}", Tahoma`;
-      el.textContent = f + " — نموذج عربي 123";
+      el.style.fontFamily = `"${esc(f)}", Tahoma`;
+      el.textContent = `${f} — نموذج عربي 123`;
       list.appendChild(el);
     });
     row.appendChild(list);
@@ -47,7 +50,7 @@ export async function renderSamplePane(container: HTMLElement, profile: any) {
     chips.className = "chips";
     samples.colors.forEach(c => {
       const d = document.createElement("span");
-      d.className = "chip"; d.style.background = "#" + c; d.title = "#" + c;
+      d.className = "chip"; d.style.background = "#" + esc(c); d.title = "#" + esc(c);
       chips.appendChild(d);
     });
     row.appendChild(chips);
@@ -58,7 +61,7 @@ export async function renderSamplePane(container: HTMLElement, profile: any) {
   if (samples.header_footer?.length) {
     const row = document.createElement("div");
     row.innerHTML = `<label>نصوص الترويسة/التذييل</label>` +
-      samples.header_footer.slice(0, 3).map(t => `<div class="hf-item">${t}</div>`).join("");
+      samples.header_footer.slice(0, 3).map(t => `<div class="hf-item">${esc(t)}</div>`).join("");
     pane.appendChild(row);
   }
 
@@ -70,21 +73,21 @@ export async function renderSamplePane(container: HTMLElement, profile: any) {
       const block = document.createElement("details");
       block.className = "form-block";
       const via = f._via_llm ? "🧠" : "📊";
-      block.innerHTML = `<summary>${via} ${f.doc_type ?? "?"} ${f.tone ? `— <i>${f.tone}</i>` : ""}</summary>`;
+      block.innerHTML = `<summary>${via} ${esc(f.doc_type ?? "?")} ${f.tone ? `— <i>${esc(f.tone)}</i>` : ""}</summary>`;
       if (f.sections?.length)
-        block.innerHTML += `<div class="mini">الأقسام: ${f.sections.join(" · ")}</div>`;
+        block.innerHTML += `<div class="mini">الأقسام: ${esc(f.sections.join(" · "))}</div>`;
       if (f.fields?.length) {
         const ul = document.createElement("div");
         f.fields.forEach(fd => {
           const li = document.createElement("div");
           li.className = "field-row";
-          li.innerHTML = `<code>${fd.key}</code> ${fd.label} <span class="tag">${fd.type}</span>${fd.required ? '<span class="tag req">مطلوب</span>' : ""}`;
+          li.innerHTML = `<code>${esc(fd.key)}</code> ${esc(fd.label)} <span class="tag">${esc(fd.type)}</span>${fd.required ? '<span class="tag req">مطلوب</span>' : ""}`;
           ul.appendChild(li);
         });
         block.appendChild(ul);
       }
       if (f.phrases?.length)
-        block.innerHTML += `<div class="mini">عبارات: ${f.phrases.slice(0, 3).join(" · ")}</div>`;
+        block.innerHTML += `<div class="mini">عبارات: ${esc(f.phrases.slice(0, 3).join(" · "))}</div>`;
       row.appendChild(block);
     });
     pane.appendChild(row);

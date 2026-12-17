@@ -25,6 +25,8 @@ def _norm_ar(w: str) -> str:
 def _scan(folder: str):
     found = {"docx": [], "pptx": [], "pdf": []}
     for root, _dirs, files in os.walk(folder):
+        if "forge-profile" in root or os.path.basename(root).lower() in ("output", "output2", "__pycache__"):
+            continue
         for f in files:
             ext = f.lower().rsplit(".", 1)[-1]
             if ext in ("docx",):
@@ -43,11 +45,19 @@ def _docx_style(path: str) -> dict:
     doc = z.read("word/document.xml").decode("utf8", "ignore")
 
     def rfont(tag):
-        m = re.search(rf'<w:{tag}[^>]*>.*?</w:{tag}>', styles, re.S)
+        # Word writes rFonts both self-closing (<w:rFonts ... />) and paired; match both,
+        # including theme references (asciiTheme/cstheme).
+        m = re.search(rf'<w:{tag}(?:\s[^>]*)?/?>', styles)
         if not m: return None
-        f = re.search(r'w:ascii="([^"]+)"', m.group(0))
-        cs = re.search(r'w:cs="([^"]+)"', m.group(0))
-        return {"latin": f.group(1) if f else None, "arabic": cs.group(1) if cs else None}
+        tag_xml = m.group(0)
+        f = re.search(r'w:ascii="([^"]+)"', tag_xml)
+        cs = re.search(r'w:cs="([^"]+)"', tag_xml)
+        ft = re.search(r'w:asciiTheme="([^"]+)"', tag_xml)
+        ct = re.search(r'w:cstheme="([^"]+)"', tag_xml)
+        theme_fonts = dict(re.findall(r'<a:(majorFont|minorFont)>.*?typeface="([^"]*)"', styles, re.S))
+        resolve = lambda theme_ref: theme_fonts.get("majorFont" if "major" in (theme_ref or "") else "minorFont")
+        return {"latin": (f.group(1) if f else None) or (resolve(ft.group(1)) if ft else None),
+                "arabic": (cs.group(1) if cs else None) or (resolve(ct.group(1)) if ct else None)}
 
     def default_size():
         m = re.search(r'<w:docDefaults>.*?<w:sz w:val="(\d+)"', styles, re.S)
@@ -132,7 +142,7 @@ def bootstrap(folder: str, out: str) -> dict:
     files = _scan(folder)
     total = sum(len(v) for v in files.values())
     if total == 0:
-        return {"ok": False, "error": f"no docx/pptx/pdf files found in {folder}"}
+        return {"ok": False, "error": f"لا توجد مستندات docx/pptx/pdf في المجلد: {folder}"}
 
     style = {"sources": {k: len(v) for k, v in files.items()}}
     if files["docx"]:

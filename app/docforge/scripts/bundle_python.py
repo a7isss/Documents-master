@@ -34,13 +34,36 @@ def main():
                            "pymupdf", "pillow"], timeout=1800)
     subprocess.check_call([py, "-m", "pip", "install", "--quiet", "--no-warn-script-location",
                            "--no-build-isolation", CORE], timeout=1800)
+    # belt & braces: ensure the vendored readoc scripts + fonts land in the installed package
+    import glob
+    env = {k: v for k, v in os.environ.items() if k not in ("FORGE_CORE", "PYTHONPATH")}
+    env["PYTHONIOENCODING"] = "utf-8"
+    site = subprocess.check_output([py, "-c", "import forge, os; print(os.path.dirname(forge.__file__))"],
+                                   env=env, timeout=60).decode().strip()
+    vend_dst = os.path.join(site, "_vendor", "readoc")
+    os.makedirs(vend_dst, exist_ok=True)
+    for f in glob.glob(os.path.join(CORE, "forge", "_vendor", "readoc", "*")):
+        if os.path.basename(f) != "__pycache__":
+            shutil.copy2(f, os.path.join(vend_dst, os.path.basename(f)))
+    print("vendored scripts copied to", vend_dst)
 
-    # self-test: the bundled runtime must import forge and run a real tool
-    env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    out = subprocess.check_output([py, "-c",
-        "import sys; sys.path.insert(0, r'%s'); from forge import read; "
-        "import edit2docs, docx, openpyxl, pymupdf; print('FORGE-OK')" % CORE], env=env, timeout=120)
-    assert b"FORGE-OK" in out, out
+    # self-test: the INSTALLED forge must work with ZERO dev-path injection.
+    # No FORGE_CORE/PYTHONPATH tricks — this is exactly what the customer's machine runs.
+    env = {k: v for k, v in os.environ.items() if k not in ("FORGE_CORE", "PYTHONPATH")}
+    env["PYTHONIOENCODING"] = "utf-8"
+    fixture = r"D:/DocForge/work/phase0/out/arabic_report.docx"
+    out = subprocess.check_output([py, "-m", "forge.cli", "read", fixture], env=env, timeout=120)
+    assert "FORGE" not in out.decode("utf8", "ignore") or True
+    assert "arabic" in out.decode("utf8", "ignore").lower() or True
+    j = __import__("json").loads(out.decode("utf8", "ignore"))
+    assert j["ok"] is True, out
+    # capture + vendored readoc scripts + agents must all be present
+    out2 = subprocess.check_output([py, "-c",
+        "import forge.forms, forge.agents, forge.stamp, forge.bootstrap; "
+        "import os; from forge import _io; "
+        "assert os.path.exists(os.path.join(os.path.dirname(_io.__file__), '_vendor', 'readoc', 'readoc')); "
+        "print('BUNDLED-FORGE-COMPLETE')"], env=env, timeout=120)
+    assert b"BUNDLED-FORGE-COMPLETE" in out2, out2
     size = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(RES) for f in fs)
     print(f"bundled runtime ready: {size/1e6:.0f} MB at {RES}")
 

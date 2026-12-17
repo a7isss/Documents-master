@@ -14,3 +14,6 @@ dependencies = [
 
 [project.scripts]
 forge = "forge.cli:main"
+
+[tool.setuptools.package-data]
+forge = ["_vendor/readoc/*", "_vendor/fonts/*", "py.typed"]

@@ -9,9 +9,9 @@ def _norm(p: str) -> str:
 def _ensure(p: str, exts: tuple[str, ...] | None = None):
     p = _norm(p)
     if not os.path.exists(p):
-        return {"ok": False, "error": f"file not found: {p}"}
+        return {"ok": False, "error": f"الملف غير موجود: {p}"}
     if exts and p.rsplit(".", 1)[-1].lower() not in exts:
-        return {"ok": False, "error": f"unsupported file type for this tool (needs one of {exts})"}
+        return {"ok": False, "error": f"نوع ملف غير مدعوم لهذه الأداة (المطلوب: {", ".join(exts)})"}
     return None
 
 # ---------- READ ----------
@@ -69,7 +69,17 @@ def patch_text(path: str, spec: list[dict] | dict, out: str | None = None) -> di
     if out: args.append(out)
     spec_json = json.dumps(spec, ensure_ascii=False)
     code, stdout, err = _io.run_script("editdoc", args, stdin=spec_json)
-    return {"ok": code == 0, "tool": "patch", "output": stdout, "stderr": err.strip() or None}
+    ok = code == 0
+    result = {"ok": ok, "tool": "patch", "output": stdout, "stderr": err.strip() or None}
+    if not ok:
+        detail = (err.strip() or stdout.strip())[:200]
+        if "old_string not found" in (stdout + err) or "not found" in detail:
+            result["error"] = "لم يُعثر على النص المطلوب تعديله — تحقق من النص القديم"
+        elif "not unique" in (stdout + err).lower():
+            result["error"] = "النص مكرر في المستند — حدّد النص بشكل أطول أو استخدم replace_all"
+        else:
+            result["error"] = f"فشل التعديل: {detail}"
+    return result
 
 def _qa_compare(original: str, candidate: str) -> dict:
     """Internal QA: candidate must preserve all package parts and RTL markers."""
@@ -167,7 +177,7 @@ def validate(original: str, edited: str) -> dict:
             r0, r1 = _docx_rtl_counts(original), _docx_rtl_counts(edited)
             if r0 and r0 != r1:
                 result["ok"] = False
-                result["error"] = f"RTL markers changed: {r0} -> {r1}"
+                result["error"] = f"تغيرت إشارات RTL: {r0} -> {r1}"
             elif r0:
                 result["rtl_preserved"] = True
         # plain parse-back via the reader (readoc lacks pptx -> edit2docs analyze fallback)
@@ -186,7 +196,7 @@ def validate(original: str, edited: str) -> dict:
                 result["ok"] = False
                 result["error"] = (result.get("error") or "") + (f" | reader failed: {err.strip()}" if err.strip() else "")
     except (zipfile.BadZipFile, FileNotFoundError) as e:
-        result.update(ok=False, error=f"validation failed: {e}")
+        result.update(ok=False, error=f"فشل التحقق: {e}")
     return result
 
 # ---------- MANIFEST ----------

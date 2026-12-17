@@ -5,6 +5,7 @@ import { renderSettings } from "./settings-ui";
 import { renderSamplePane } from "./samples-pane";
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLButtonElement | HTMLSelectElement;
+const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 let SETTINGS: Settings = structuredClone(DEFAULTS);
 
 const out = (msg: string, cls = "line") => {
@@ -26,7 +27,7 @@ async function renderSessions() {
     const el = document.createElement("button");
     el.className = "session-item";
     const badge = s.ok ? "✅" : "⚠️";
-    el.innerHTML = `<span class="t">${badge} ${s.task.slice(0, 40)}</span><span class="d">${s.date} · ${s.kind}</span>`;
+    el.innerHTML = `<span class="t">${badge} ${esc(s.task.slice(0, 40))}</span><span class="d">${esc(s.date)} · ${esc(s.kind)}</span>`;
     el.addEventListener("click", () => {
       out(`— ${s.date} —`);
       out(s.task);
@@ -141,7 +142,6 @@ document.getElementById("tab-settings")!.addEventListener("click", () => switchT
 document.getElementById("tab-work")!.addEventListener("click", () => switchTab("work"));
 
 (async () => {
-  await firstRunCheck();
   const st = await firstRunCheck();
   if (st.folders.input) ($("input-folder") as HTMLInputElement).value = st.folders.input;
   if (st.folders.output) ($("output-folder") as HTMLInputElement).value = st.folders.output;

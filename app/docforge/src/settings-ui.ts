@@ -56,7 +56,7 @@ export async function renderSettings(container: HTMLElement) {
   const mkFolder = (label: string, k: "input" | "output" | "templates") => {
     const row = document.createElement("div");
     row.className = "row";
-    row.innerHTML = `<label class="full">${label}</label><input readonly dir="ltr" value="${s.folders[k]}"/><button>اختيار…</button>`;
+    row.innerHTML = `<label class="full">${label}</label><input readonly dir="ltr" value="${esc(s.folders[k])}"/><button>اختيار…</button>`;
     row.querySelector("button")!.addEventListener("click", async () => {
       const p = await invoke<string | null>("pick_folder", { title: label });
       if (p) { s.folders[k] = p; (row.querySelector("input") as HTMLInputElement).value = p; save(s); }

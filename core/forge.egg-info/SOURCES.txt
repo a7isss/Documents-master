@@ -5,6 +5,7 @@ forge/agents.py
 forge/bootstrap.py
 forge/cli.py
 forge/engine.py
+forge/forms.py
 forge/stamp.py
 forge.egg-info/PKG-INFO
 forge.egg-info/SOURCES.txt
@@ -14,3 +15,6 @@ forge.egg-info/requires.txt
 forge.egg-info/top_level.txt
 forge/_vendor/readoc/_readlib.py
 forge/_vendor/readoc/_xlsxzip.py
+forge/_vendor/readoc/editdoc
+forge/_vendor/readoc/readir
+forge/_vendor/readoc/readoc
