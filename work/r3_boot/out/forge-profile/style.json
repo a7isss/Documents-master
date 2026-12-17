@@ -1,0 +1,29 @@
+{
+  "sources": {
+    "docx": 3,
+    "pptx": 0,
+    "pdf": 0
+  },
+  "docx": {
+    "default_font": {
+      "latin": null,
+      "arabic": null
+    },
+    "default_size_pt": 11,
+    "margins_twips": {
+      "top": "1440",
+      "right": "1417",
+      "bottom": "1440",
+      "left": "1417",
+      "header": "720",
+      "footer": "720",
+      "gutter": "0"
+    },
+    "has_header": true,
+    "has_footer": true,
+    "header_text": [
+      "شركة أبو الوليد"
+    ],
+    "bidi_paragraphs": 12
+  }
+}

@@ -108,7 +108,11 @@ def _glossary(paths: list[str], top_n: int = 60) -> list[dict]:
     for p in paths:
         r = engine.read([p])
         if not r.get("ok"): continue
-        words = re.findall(r"[\u0600-\u06FF\w]{2,}", r.get("output", ""))
+        # strip the readoc banner (═══ header boxes with file paths) before tokenizing
+        lines = [ln for ln in r.get("output", "").split("\n")
+                 if "═" not in ln and "(Word," not in ln and "(Excel," not in ln
+                 and "(PowerPoint," not in ln and "(PDF," not in ln]
+        words = re.findall(r"[\u0600-\u06FF\w]{2,}", "\n".join(lines))
         words = [_norm_ar(w.lower()) for w in words]
         words = [w for w in words if w not in STOP and not w.isdigit()]
         counts.update(words)

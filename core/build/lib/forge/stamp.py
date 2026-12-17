@@ -2,47 +2,75 @@
 # RULE: the GUI/skill must always prompt the user for confirmation BEFORE calling these.
 import os, fitz  # pymupdf
 
+_FONTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor", "fonts")
+
+POSITIONS = {
+    "bottom-left": (30, -80), "bottom-right": (-240, -80),
+    "top-left": (30, 40), "top-right": (-240, 40), "center": (-100, -60),
+}
+
+
+def _font_path() -> str | None:
+    env = os.environ.get("FORGE_ARABIC_FONT")
+    if env and os.path.exists(env):
+        return env
+    p = os.path.join(_FONTS_DIR, "Amiri-Regular.ttf")
+    return p if os.path.exists(p) else None
+
 
 def stamp_pdf(path: str, text: str | None = None, image: str | None = None,
               position: str = "bottom-left", opacity: float = 0.8,
               pages: list[int] | None = None, out: str | None = None,
-              font_size: float = 12, color=(0.55, 0.1, 0.1)) -> dict:
+              font_size: float = 14, color=(0.55, 0.1, 0.1)) -> dict:
     """Stamp text and/or an image onto a PDF. positions: bottom-left|bottom-right|
-    top-left|top-right|center. Always writes to a NEW file (never in place)."""
+    top-left|top-right|center. Always writes to a NEW file (never in place).
+    Arabic text is shaped RTL via insert_htmlbox with the bundled Amiri font."""
     path = os.path.abspath(path)
     if not os.path.exists(path):
-        return {"ok": False, "error": f"file not found: {path}"}
+        return {"ok": False, "error": "الملف غير موجود"}
     if not text and not image:
-        return {"ok": False, "error": "nothing to stamp: provide text or image"}
+        return {"ok": False, "error": "لا يوجد ما يُختم — اكتب نص الختم أو اختر صورة"}
+    if text and not _font_path():
+        return {"ok": False, "error": "خط عربي غير متوفر في الحزمة — لا يمكن ختم نص عربي بأمان"}
+
     out = os.path.abspath(out) if out else path.rsplit(".", 1)[0] + "_stamped.pdf"
     try:
         doc = fitz.open(path)
+        pw, ph = doc[0].rect.width, doc[0].rect.height
+        dx, dy = POSITIONS.get(position, POSITIONS["bottom-left"])
+        x = pw + dx if dx < 0 else dx
+        y = ph + dy if dy < 0 else dy
         targets = pages if pages else list(range(len(doc)))
-        pos_map = {
-            "bottom-left": (30, doc[0].rect.height - 50),
-            "bottom-right": (doc[0].rect.width - 220, doc[0].rect.height - 50),
-            "top-left": (30, 30),
-            "top-right": (doc[0].rect.width - 220, 30),
-            "center": (doc[0].rect.width / 2 - 80, doc[0].rect.height / 2),
-        }
-        if position not in pos_map:
-            return {"ok": False, "error": f"position must be one of {list(pos_map)}"}
-        x, y = pos_map[position]
+        font_dir = os.path.dirname(_font_path())
+        font_name = os.path.basename(_font_path())
+        rgb = ",".join(str(round(c, 2)) for c in color)
+        arch = fitz.Archive(font_dir)
+
         for i in targets:
             page = doc[i]
             if text:
-                # amiri-ready: pymupdf ships CJK/base14; Arabic needs a TTF we can inject.
-                try:
-                    page.insert_text((x, y), text, fontsize=font_size, color=color,
-                                     opacity=opacity, fontname="amiri",
-                                     fontfile=os.environ.get("FORGE_ARABIC_FONT"))
-                except Exception:
-                    page.insert_text((x, y), text, fontsize=font_size, color=color, opacity=opacity)
+                rect = fitz.Rect(x, y, x + 200, y + 34)
+                css = (f"@font-face {{ font-family: amiri; src: url('{font_name}'); }} "
+                       f"div {{ font-family: amiri; font-size: {font_size}px; "
+                       f"color: rgb({rgb}); opacity: {opacity}; direction: rtl; "
+                       f"text-align: right; }}")
+                ok, rc = page.insert_htmlbox(rect, f"<div>{text}</div>", css=css, archive=arch)
+                if ok < 0:  # -1: content didn't fit → still worth warning, not fatal
+                    pass
             if image:
                 rect = fitz.Rect(x, y, x + 140, y + 60)
                 page.insert_image(rect, filename=os.path.abspath(image), overlay=True)
         doc.save(out, garbage=3, deflate=True)
         doc.close()
-        return {"ok": True, "output": out, "pages": len(targets)}
+
+        # verification: Arabic glyphs must exist in the output, not tofu/dots
+        check = fitz.open(out)
+        extracted = check[0].get_text() if text else ""
+        check.close()
+        arabic_ok = (not text) or any("\u0600" <= ch <= "\u06FF" for ch in extracted)
+        if text and not arabic_ok:
+            return {"ok": False, "error": "فشل ختم النص العربي — الحروف لم تُكتب بشكل صحيح",
+                    "output": out}
+        return {"ok": True, "output": out, "pages": len(targets), "arabic_ok": arabic_ok}
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "error": f"فشل الختم: {e}"}

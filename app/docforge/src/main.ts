@@ -77,10 +77,7 @@ async function runJob() {
   }
   if (task === "stamp") {
     if (!stampText) { out("اكتب نص الختم أولًا."); return; }
-    const ok = await invoke<boolean>("confirm_stamp", {
-      summary: `سيتم ختم الملفات في «${input}» بالنص: «${stampText}». هل تريد المتابعة؟`,
-    });
-    if (!ok) { out("أُلغي الختم بناءً على اختيارك."); return; }
+    // the confirmation dialog is enforced SERVER-SIDE in run_job — cannot be skipped
   }
   if (!input || !output) { out("الرجاء اختيار مجلد الملفات ومجلد الحفظ."); return; }
 

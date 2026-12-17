@@ -64,6 +64,18 @@ def main():
         "assert os.path.exists(os.path.join(os.path.dirname(_io.__file__), '_vendor', 'readoc', 'readoc')); "
         "print('BUNDLED-FORGE-COMPLETE')"], env=env, timeout=120)
     assert b"BUNDLED-FORGE-COMPLETE" in out2, out2
+    # stamp self-test: the customer-visible Arabic feature must work in the bundle
+    stamp_test = (
+        "import fitz, sys;"
+        "doc = fitz.open(); doc.new_page().insert_htmlbox(fitz.Rect(50,50,400,100), '<div>تجربة</div>');"
+        "doc.save(r'%s/stamp_src.pdf'); doc.close();"
+        "sys.path.insert(0, '');"
+        "from forge.stamp import stamp_pdf;"
+        "r = stamp_pdf(r'%s/stamp_src.pdf', text='مصدق — الإدارة المالية', out=r'%s/stamp_out.pdf');"
+        "assert r.get('ok') and r.get('arabic_ok'), r; print('BUNDLED-STAMP-OK')"
+    ) % (os.environ.get("TEMP", "."), os.environ.get("TEMP", "."), os.environ.get("TEMP", "."))
+    out3 = subprocess.check_output([py, "-c", stamp_test], env=env, timeout=120)
+    assert b"BUNDLED-STAMP-OK" in out3, out3
     size = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(RES) for f in fs)
     print(f"bundled runtime ready: {size/1e6:.0f} MB at {RES}")
 

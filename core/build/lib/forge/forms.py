@@ -42,6 +42,8 @@ def capture_document(client, path: str) -> dict:
         raw = (msg.get("content") or "").strip()
         m = re.search(r"\{.*\}", raw, re.S)
         schema = json.loads(m.group(0)) if m else {}
+        if not schema.get("doc_type"):
+            schema["doc_type"] = os.path.basename(path).rsplit(".", 1)[0]
         schema["_source"] = os.path.basename(path)
         schema["_via_llm"] = True
         return schema

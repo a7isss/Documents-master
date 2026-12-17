@@ -1,0 +1,19 @@
+{
+  "created": "2026-12-17T10:56:48",
+  "corpus": {
+    "root": "D:\\DocForge\\work\\r3_boot",
+    "docx": 3,
+    "pptx": 0,
+    "pdf": 0
+  },
+  "templates": [
+    "blank_document.docx"
+  ],
+  "glossary_terms": 60,
+  "validation": {
+    "template_opens": true,
+    "rtl_ok": true,
+    "rtl_convention": "bidi paragraphs required on generation (captured in style.json)"
+  },
+  "ready": true
+}

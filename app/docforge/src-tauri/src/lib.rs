@@ -83,9 +83,26 @@ fn run_job(
     let r = match task.as_str() {
         "bootstrap" => run_core(&app, &["bootstrap", &input_folder, &output_folder], None),
         "stamp" => {
-            // double gate: frontend confirms + here we refuse without explicit text/image
+            // SERVER-SIDE gate: the confirmation dialog runs HERE, so a crafted invoke
+            // cannot skip it. Refuse without explicit consent or empty text.
             if task_text.trim().is_empty() {
                 return Err("نص الختم فارغ — اكتب نص الختم أولًا".into());
+            }
+            let summary = format!(
+                "سيتم ختم الملفات في «{}» بالنص: «{}» وحفظها في «{}». هل تريد المتابعة؟",
+                input_folder, task_text, output_folder
+            );
+            let confirmed = app.dialog()
+                .message(&summary)
+                .title("تأكيد الختم/التوقيع")
+                .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+                    "تأكيد والختم".into(), "إلغاء".into()))
+                .blocking_show();
+            if !confirmed {
+                return Ok(serde_json::json!({
+                    "folder": output_folder, "message": "أُلغي الختم بناءً على اختيارك.",
+                    "files": [], "ok": false
+                }));
             }
             run_core(&app, &["stamp", &input_folder, "--text", &task_text, "--out",
                        &format!("{}/{}_stamped.pdf", output_folder.trim_end_matches(['\\','/']),
