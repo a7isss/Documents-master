@@ -121,3 +121,10 @@ Product: Arabic end-to-end AI document toolkit. Two shells (OpenCode skill + Tau
 - OPEN before selling: AGPL components in the runtime — pymupdf (+ pymupdf4llm/pymupdf_layout, Artifex), EbookLib, pyhwp (via edit2docs). Needs a licensing decision (AGPL compliance or commercial licence / dependency removal)
 - OPEN: installer unsigned (SmartScreen), no auto-updater, API key stored in plain JSON
 
+## 0.1.2 (in progress) — bundled Agent Skills
+- 8 skills in `core/forge/skills/` (6 vendored MIT/Apache, pinned commits; 2 written for الكاتب: xlsx-rtl, hijri-dates), one registry with roles/formats/triggers/contracts/budgets
+- Progressive loading: skill index always in the role prompt; matching contracts auto-injected (max 3, ≤700 chars); full SKILL.md/references on demand via the `skill` tool
+- New agent tools: `skill`, `rtl_audit` (read-only), `rtl_repair` (QA-gated, workspace-only), `hijri` (Umm al-Qura, offline)
+- Vendored DOCX repair drops namespace declarations referenced by mc:Ignorable (Word "unreadable content"); `forge/rtl.py` re-registers original prefixes and restores dropped declarations before the QA gate. Worth reporting upstream.
+- Agents now get the current date (Gregorian + Hijri), weekday, local time and UTC offset from the PC clock in every role prompt (`now_context()`)
+- Gate: `work/phase_skills_gate.py`

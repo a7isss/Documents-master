@@ -130,8 +130,18 @@ print("".join(out))
         "=" * 78 + "\nPython 3.12 (embeddable distribution)\n" + "=" * 78 + "\n" + read(os.path.join(RES, "LICENSE.txt")) + "\n\n",
         "=" * 78 + "\nAmiri fonts (bundled in forge/_vendor/fonts)\n" + "=" * 78 + "\n" + read(os.path.join(vend, "fonts", "OFL.txt")) + "\n\n",
         "=" * 78 + "\nreadoc (vendored scripts in forge/_vendor/readoc)\n" + "=" * 78 + "\n" + read(os.path.join(vend, "readoc", "LICENSE")) + "\n\n",
-        pkgs,
     ]
+    # bundled Agent Skills (core/forge/skills): each vendored skill ships its own licence
+    reg = __import__("json").load(open(os.path.join(CORE, "forge", "skills", "registry.json"), encoding="utf-8"))
+    for sk in reg["skills"]:
+        src = sk["source"]
+        if src["repo"].startswith("a7isss/"):
+            continue
+        d = os.path.join(CORE, "forge", "skills", sk["name"])
+        texts = [read(os.path.join(d, f)) for f in ("LICENSE", "NOTICE", "THIRD_PARTY_LICENSE.md") if os.path.isfile(os.path.join(d, f))]
+        parts.append("=" * 78 + f"\nAgent Skill: {sk['name']} — github.com/{src['repo']} @ {src.get('commit', '')[:12]} ({src['license']})\n"
+                     + "=" * 78 + "\n" + "\n\n".join(texts) + "\n\n")
+    parts.append(pkgs)
     with open(NOTICES, "w", encoding="utf-8", newline="\n") as f:
         f.write("".join(parts))
     print("notices written:", NOTICES)

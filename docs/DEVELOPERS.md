@@ -5,6 +5,8 @@
 | Python core (`forge`: read / search / outline / patch / validate / manifest / bootstrap / stamp / agents) | `core/` |
 | Tauri 2 desktop app (Rust bridge + vanilla TS, RTL UI) | `app/docforge/` |
 | OpenCode skill | `.opencode/skills/forge/`, `app/skill/forge/` |
+| Agent Skills (SKILL.md registry, triggers, budgets) | `core/forge/skills/registry.json`, `core/forge/skills/*/` |
+| RTL audit/repair + Hijri tools | `core/forge/rtl.py`, `core/forge/hijri.py` |
 | Gate tests | `work/phase*_gate.py` |
 | Social images + logo build | `marketing/build.py`, `brand/` |
 | Plan and decision record | `docs/PLAN.md` |
@@ -27,7 +29,15 @@ work\venv\Scripts\python.exe -I work\phase1_gate.py
 work\venv\Scripts\python.exe -I work\phase_agents_gate.py
 work\venv\Scripts\python.exe -I work\phase_forms_gate.py
 work\venv\Scripts\python.exe -I work\phase_stamp_gate.py
+work\venv\Scripts\python.exe work\phase_skills_gate.py
 ```
+
+## Adding or tuning a skill
+
+1. Put the skill folder in `core/forge/skills/<name>/` (`SKILL.md`, `references/`, `LICENSE`). Vendor only MIT/Apache/BSD skills and pin the commit.
+2. Add an entry to `core/forge/skills/registry.json`: `roles`, `formats` (+ `auto_formats` to load whenever those files are in the job), `triggers` (Arabic + English words in the request), a short Arabic `contract` (≤ `budget.contract_chars`, injected into the prompt when triggered), `references`, `source`.
+3. Run `work\phase_skills_gate.py` — it checks files, licences, budgets and roles.
+4. Rebuild the runtime (`bundle_python.py`) so the skill ships and its licence lands in THIRD_PARTY_NOTICES.
 
 ## Publish a release
 

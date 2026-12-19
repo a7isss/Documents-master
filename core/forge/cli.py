@@ -21,6 +21,11 @@ def main(argv=None):
     p = sub.add_parser("bootstrap"); p.add_argument("folder"); p.add_argument("out")
     p = sub.add_parser("agent"); p.add_argument("spec_file", help="JSON: {task, workdir, base_url, model, source?} — المفتاح يُقرأ من FORGE_API_KEY؛ مع source تُنسخ الملفات إلى workdir ولا تُعدَّل الأصول")
     p = sub.add_parser("stamp"); p.add_argument("pdf", help="ملف PDF أو مجلد ملفات PDF"); p.add_argument("--text"); p.add_argument("--image"); p.add_argument("--out", help="ملف الإخراج (لملف واحد) أو مجلد الإخراج (لمجلد)"); p.add_argument("--position", default="bottom-left")
+    p = sub.add_parser("skills", help="قائمة المهارات المضمّنة")
+    p = sub.add_parser("skill", help="نص مهارة أو أحد مراجعها"); p.add_argument("name"); p.add_argument("part", nargs="?")
+    p = sub.add_parser("rtl_audit"); p.add_argument("path")
+    p = sub.add_parser("rtl_repair"); p.add_argument("path"); p.add_argument("--font")
+    p = sub.add_parser("hijri"); p.add_argument("date"); p.add_argument("--to", default="hijri", choices=["hijri", "gregorian"])
     p = sub.add_parser("capture"); p.add_argument("folder"); p.add_argument("out"); p.add_argument("--base-url"); p.add_argument("--model")
     args = ap.parse_args(argv)
 
@@ -59,6 +64,21 @@ def main(argv=None):
                           position=args.position, out=args.out)
         if not r.get("ok"):
             r["error"] = r.get("error") or "فشل الختم"
+    elif args.cmd == "skills":
+        from . import skills
+        r = {"ok": True, "skills": skills.listing()}
+    elif args.cmd == "skill":
+        from . import skills
+        r = skills.read(args.name, args.part)
+    elif args.cmd == "rtl_audit":
+        from . import rtl
+        r = rtl.audit(args.path)
+    elif args.cmd == "rtl_repair":
+        from . import rtl
+        r = rtl.repair(args.path, font=args.font)
+    elif args.cmd == "hijri":
+        from .hijri import convert
+        r = convert(args.date, args.to)
     elif args.cmd == "capture":
         from .forms import capture
         r = capture(args.folder, args.out, args.base_url or "", args.model or "")

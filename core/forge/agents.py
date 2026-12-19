@@ -107,6 +107,21 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
         return validate(o, e)
     def tool_manifest(files: list[str]): return manifest(workdir, [w(f) for f in files])
     def tool_bootstrap(folder: str): return bootstrap(w(folder), workdir)
+    def tool_skill(name: str, part: str | None = None):
+        from . import skills
+        return skills.read(name, part)
+    def tool_rtl_audit(path: str):
+        from . import rtl
+        return rtl.audit(w(path))
+    def tool_rtl_repair(path: str, font: str | None = None):
+        from . import rtl
+        r = rtl.repair(w(path), font=font)
+        if r.get("changed") and r["file"] not in state["changed"]:
+            state["changed"].append(r["file"])
+        return r
+    def tool_hijri(date: str, to: str = "hijri"):
+        from .hijri import convert
+        return convert(date, to)
     def tool_verdict(approved: bool, notes: str = ""):
         state["verdict"] = {"approved": bool(approved), "notes": notes or ""}
         return {"ok": True, "recorded": state["verdict"]}
@@ -114,7 +129,8 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
     registry = {
         "read": tool_read, "search": tool_search, "outline": tool_outline,
         "patch": tool_patch, "validate": tool_validate, "manifest": tool_manifest,
-        "bootstrap": tool_bootstrap, "verdict": tool_verdict,
+        "bootstrap": tool_bootstrap, "verdict": tool_verdict, "skill": tool_skill,
+        "rtl_audit": tool_rtl_audit, "rtl_repair": tool_rtl_repair, "hijri": tool_hijri,
     }
     specs = [
         {"name": "read", "description": "قراءة مستند docx/xlsx/pptx/pdf كنص نظيف", "params": {"paths": {"type": "array", "items": {"type": "string"}}}, "required": ["paths"]},
@@ -124,6 +140,10 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
         {"name": "validate", "description": "فحص ما بعد التعديل: سلامة الملف، حفظ الأجزاء، الحفاظ على RTL", "params": {"original": {"type": "string"}, "edited": {"type": "string"}}, "required": ["original", "edited"]},
         {"name": "manifest", "description": "بيان المخرجات النهائية مع مسار المجلد للمستخدم", "params": {"files": {"type": "array", "items": {"type": "string"}}}, "required": ["files"]},
         {"name": "bootstrap", "description": "استخراج النمط والمصطلحات والقوالب من مجلد ملفات موجود", "params": {"folder": {"type": "string"}}, "required": ["folder"]},
+        {"name": "skill", "description": "تحميل نص مهارة كاملًا (أو أحد مراجعها عبر part) من قائمة المهارات المتاحة", "params": {"name": {"type": "string"}, "part": {"type": "string"}}, "required": ["name"]},
+        {"name": "rtl_audit", "description": "فحص بنية العربية واتجاه RTL في ملف docx/pptx (قراءة فقط): اللغة، اتجاه الفقرات، المحاذاة، خط النص المعقد", "params": {"path": {"type": "string"}}, "required": ["path"]},
+        {"name": "rtl_repair", "description": "إصلاح خصائص العربية وRTL في ملف docx/pptx داخل مجلد العمل مع فحص سلامة قبل الحفظ (لا يغيّر النص)", "params": {"path": {"type": "string"}, "font": {"type": "string"}}, "required": ["path"]},
+        {"name": "hijri", "description": "تحويل تاريخ بين الهجري (أم القرى) والميلادي دون إنترنت؛ to = hijri أو gregorian", "params": {"date": {"type": "string"}, "to": {"type": "string", "enum": ["hijri", "gregorian"]}}, "required": ["date"]},
         {"name": "verdict", "description": "حكم المراجع النهائي: approved=true للقبول، أو approved=false مع notes تصف التصحيح المطلوب بدقة", "params": {"approved": {"type": "boolean"}, "notes": {"type": "string"}}, "required": ["approved"]},
     ]
     return [{"type": "function", "function": {"name": s["name"], "description": s["description"],
@@ -136,17 +156,17 @@ ROLES = {
     "planner": {
         "name": "المخطط",
         "system": "أنت المخطط في مصنع المستندات «الكاتب». مهمتك قراءة طلب المستخدم وفحص الملفات المتاحة في مجلد العمل (read/outline/bootstrap) ثم إنتاج خطة تنفيذ موجزة بالعربية: الملفات المستهدفة، القوالب والنمط المطلوب، وخطوات الكاتب. استخدم مسارات نسبية داخل مجلد العمل فقط. لا تعدّل ملفات. أنهِ مهمتك بكلمة «الخطة جاهزة».",
-        "tools": ["read", "search", "outline", "bootstrap"],
+        "tools": ["read", "search", "outline", "bootstrap", "skill", "hijri"],
     },
     "writer": {
         "name": "الكاتب",
         "system": "أنت الكاتب في مصنع المستندات «الكاتب». اتبع خطة المخطط والنمط المخزّن في forge-profile/ (إن وجد). القواعد الصارمة: اعمل فقط على الملفات داخل مجلد العمل بمسارات نسبية؛ لا تعيد كتابة ملف كاملاً لتعديل سطر؛ استخدم outline قبل أي تعديل؛ استخدم patch بتعديلات محفوظة (old_text/old_value)؛ تحقّق دائماً بـ validate قبل التسليم. اكتب بالعربية الفصحى واضحة واترك الهوية التنظيمية كما هي. أنهِ مهمتك بكلمة «الصياغة جاهزة».",
-        "tools": ["read", "search", "outline", "patch", "validate", "manifest"],
+        "tools": ["read", "search", "outline", "patch", "validate", "manifest", "skill", "rtl_audit", "rtl_repair", "hijri"],
     },
     "reviewer": {
         "name": "المراجع",
-        "system": "أنت المراجع في مصنع المستندات «الكاتب». افحص مخرجات الكاتب: شغّل validate على كل ملف تم تعديله، وتأكد من الالتزام بالمصطلحات (glossary.json) والنمط (style.json). يجب أن تنهي مراجعتك دائماً باستدعاء أداة verdict: approved=true إن كان كل شيء سليماً، أو approved=false مع notes تصف التصحيح المطلوب من الكاتب بدقة.",
-        "tools": ["read", "outline", "validate", "manifest", "verdict"],
+        "system": "أنت المراجع في مصنع المستندات «الكاتب». افحص مخرجات الكاتب: شغّل validate على كل ملف تم تعديله، وrtl_audit على كل ملف docx/pptx عربي معدّل، وتأكد من الالتزام بالمصطلحات (glossary.json) والنمط (style.json). يجب أن تنهي مراجعتك دائماً باستدعاء أداة verdict: approved=true إن كان كل شيء سليماً، أو approved=false مع notes تصف التصحيح المطلوب من الكاتب بدقة.",
+        "tools": ["read", "outline", "validate", "manifest", "verdict", "skill", "rtl_audit", "hijri"],
     },
 }
 
@@ -184,6 +204,34 @@ class OpenAICompatClient:
                     f"تعذّر الاتصال بالمزود (رمز {code}) — تحقق من المفتاح أو حاول لاحقًا") from e
         raise RuntimeError(f"تعذّر الاتصال بالمزود بعد عدة محاولات — تحقق من الشبكة: {last_err}")
 
+# ---------- current date & time (from the user's clock) ----------
+
+_AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس",
+              "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+_AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+
+
+def now_context(now=None) -> str:
+    """Prompt section telling the model today's date (Gregorian + Hijri) and local time,
+    so «اليوم» / «هذا الشهر» / deadlines are computed from the real clock, not training data."""
+    import datetime as dt
+    now = (now or dt.datetime.now()).astimezone()
+    off = now.utcoffset() or dt.timedelta(0)
+    mins = int(off.total_seconds() // 60)
+    tz = f"UTC{'+' if mins >= 0 else '-'}{abs(mins) // 60:02d}:{abs(mins) % 60:02d}"
+    greg = f"{_AR_DAYS[now.weekday()]} {now.day} {_AR_MONTHS[now.month - 1]} {now.year}م ({now:%Y-%m-%d})"
+    try:
+        from .hijri import convert
+        h = convert(now.strftime("%Y-%m-%d"), "hijri")
+        hij = f" — {h['text_ar']} ({h['hijri']}، أم القرى)" if h.get("ok") else ""
+    except Exception:
+        hij = ""
+    return ("\n\n## الوقت الحالي (من ساعة جهاز المستخدم)\n"
+            f"اليوم: {greg}{hij}\n"
+            f"الساعة: {now:%H:%M} ({tz})\n"
+            "استخدم هذا التاريخ عند «اليوم» أو «هذا الشهر» أو «العام الحالي» أو حساب المهل والأعمار والمدد، "
+            "ولا تعتمد على تاريخ تدريبك. لا تغيّر التواريخ المكتوبة في المستندات إلا إذا طلب المستخدم ذلك.")
+
 # ---------- reviewer verdict ----------
 
 _REJECT_MARKERS = ("غير مقبول", "ليس مقبول", "ليست مقبولة", "غير مقبولة", "مرفوض",
@@ -209,12 +257,16 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
     state.pop("verdict", None)
     specs, registry = get_tools(workdir, state, source)
     allowed = [s for s in specs if s["function"]["name"] in role["tools"]]
-    messages = [{"role": "system", "content": role["system"]}]
+    from . import skills
+    block, loaded = skills.prompt_block(role_key, user_task, workdir)
+    messages = [{"role": "system", "content": role["system"] + now_context() + block}]
     if history:
         messages += history
     messages.append({"role": "user", "content": user_task})
     transcript, final = [], None
     emit({"type": "role_start", "role": role_key, "name": role["name"]})
+    if loaded:
+        emit({"type": "skills", "role": role_key, "skills": [x["name"] for x in loaded]})
     for _ in range(max_steps):
         msg = client.chat(messages, tools=allowed)
         if msg.get("tool_calls"):
@@ -227,7 +279,8 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
                 except json.JSONDecodeError:
                     args = {}
                 emit({"type": "tool", "role": role_key, "tool": name,
-                      "target": args.get("path") or args.get("edited") or args.get("folder") or ""})
+                      "target": args.get("path") or args.get("edited") or args.get("folder")
+                                or args.get("name") or args.get("date") or ""})
                 try:
                     if name not in registry or name not in role["tools"]:
                         result = {"ok": False, "error": "أداة غير معروفة أو غير مسموحة لهذا الدور"}
@@ -250,7 +303,7 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
     emit({"type": "role_end", "role": role_key, "finished": final is not None})
     return {"role": role["name"], "final": final, "transcript": transcript,
             "messages": messages, "finished": final is not None,
-            "verdict": state.get("verdict")}
+            "verdict": state.get("verdict"), "skills": loaded}
 
 
 def run_pipeline(client, user_task: str, workdir: str, source: str | None = None) -> dict:

@@ -85,6 +85,15 @@ The API key is read from the `FORGE_API_KEY` environment variable — never put 
 **Stamping:** `forge.cli stamp <file.pdf|folder> --text … [--out file|folder]` — a folder stamps every
 PDF in it into `--out` as `<name>_stamped.pdf`. Always confirm with the user before stamping.
 
+**Bundled Arabic skills (auto-loaded by the in-app agents):** `forge.cli skills` lists them; `forge.cli skill <name> [reference.md]`
+prints one. Load the matching skill before working on that kind of file:
+`arabic-rtl-fixer` (any Arabic docx/pptx), `arabic-rtl-docs` (Word alignment/tables/lists/fonts), `arabic-word-production`
+(creating/repairing Word files), `arabic-writing` (any Arabic prose), `xlsx-rtl` (Arabic Excel), `hijri-dates` (any Hijri or dual date),
+`numbers-dates-check` (reviewing numbers, amounts, dates), `translation-review-ar-en` (Arabic↔English).
+
+**RTL and dates tools:** `forge.cli rtl_audit <file.docx|pptx>` (read-only), `forge.cli rtl_repair <file>` (in place, QA-gated,
+never changes the text), `forge.cli hijri <YYYY-MM-DD> [--to gregorian]` — never convert Hijri dates from memory.
+
 **In-place patching:** `patch` without `--out` now edits the file in place after an
 internal QA gate (all package parts preserved, RTL markers intact). Pass `--out` when the
 user wants a separate output file. Never patch a file that is open in Word/Excel.

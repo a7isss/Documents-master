@@ -16,4 +16,4 @@ dependencies = [
 forge = "forge.cli:main"
 
 [tool.setuptools.package-data]
-forge = ["_vendor/readoc/*", "_vendor/fonts/*", "py.typed"]
+forge = ["_vendor/readoc/*", "_vendor/fonts/*", "py.typed", "skills/registry.json", "skills/*/*.md", "skills/*/LICENSE", "skills/*/NOTICE", "skills/*/references/*.md", "skills/*/scripts/*.py"]

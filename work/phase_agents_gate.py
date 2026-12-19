@@ -60,7 +60,7 @@ from forge import validate
 v = validate(src, target)
 checks.append(("edit landed on disk + validation green", v["ok"] and v["changed_parts"] == ["word/document.xml"]))
 specs, _ = get_tools(work)
-checks.append(("8 tools exposed (incl. verdict)", len(specs) == 8))
+checks.append(("12 tools exposed (incl. verdict, skill, rtl, hijri)", len(specs) == 12))
 checks.append(("tool descriptions are Arabic", all(re.search(r"[\u0600-\u06FF]", s["function"]["description"]) for s in specs)))
 
 # --- bug 1: «غير مقبول» must be a rejection ---

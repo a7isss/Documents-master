@@ -125,13 +125,15 @@ async function runJob() {
 }
 
 type ProgressEvent = { type: string; role?: string; name?: string; tool?: string; target?: string;
-  error?: string; approved?: boolean | null; round?: number; copied?: number; kept?: number; finished?: boolean };
+  error?: string; approved?: boolean | null; round?: number; copied?: number; kept?: number; finished?: boolean;
+  skills?: string[] };
 
 const ROLE_ICON: Record<string, string> = { planner: "🧠", writer: "🛠️", reviewer: "🔍" };
 const ROLE_NAME: Record<string, string> = { planner: "المخطط", writer: "الكاتب", reviewer: "المراجع" };
 const TOOL_VERB: Record<string, string> = {
   read: "يقرأ", search: "يبحث في", outline: "يفحص بنية", patch: "يعدّل",
   validate: "يتحقق من", manifest: "يُعدّ بيان المخرجات", bootstrap: "يستخرج النمط من", verdict: "يُصدر حكمه",
+  skill: "يقرأ مهارة", rtl_audit: "يفحص اتجاه النص في", rtl_repair: "يصلح اتجاه النص في", hijri: "يحوّل التاريخ",
 };
 const baseName = (p?: string) => (p ?? "").split(/[\\/]/).pop() ?? "";
 
@@ -139,6 +141,7 @@ function describeProgress(e: ProgressEvent): string | null {
   const who = ROLE_NAME[e.role ?? ""] ?? e.name ?? "";
   switch (e.type) {
     case "workspace": return `📂 نُسخت ${e.copied ?? 0} ملفات إلى مجلد الحفظ — لن تُعدَّل ملفاتك الأصلية.`;
+    case "skills": return `   📚 ${who} فعّل المهارات: ${(e.skills ?? []).join("، ")}`;
     case "role_start": return `${ROLE_ICON[e.role ?? ""] ?? "•"} ${who} بدأ العمل…`;
     case "tool": return `   ${who} ${TOOL_VERB[e.tool ?? ""] ?? e.tool} ${baseName(e.target)}`.trimEnd();
     case "tool_error": return `   ⚠️ ${who}: ${e.error ?? "فشلت الأداة"}`;
