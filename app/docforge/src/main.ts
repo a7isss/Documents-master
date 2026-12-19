@@ -1,7 +1,8 @@
 // الكاتب — main logic: sessions, onboarding, pipeline dispatch.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { load, save, addSession, hasKey, Settings, DEFAULTS } from "./settings";
+import { load, save, addSession, hasKey, Settings, DEFAULTS, activeProvider, providerReady } from "./settings";
+import { renderProviderSetup } from "./provider-setup";
 import { renderSettings } from "./settings-ui";
 import { renderSamplePane } from "./samples-pane";
 
@@ -47,13 +48,18 @@ async function firstRunCheck(): Promise<Settings> {
   SETTINGS = await load();
   if (!SETTINGS.onboarded && !hasKey(SETTINGS)) {
     $("onboard").hidden = false;
+    await renderProviderSetup($("onboard-provider"), () => { $("onboard-key").hidden = false; });
   }
   return SETTINGS;
 }
 
 $("onboard-key").addEventListener("click", async () => {
+  const st = await load();
+  st.onboarded = true;
+  await save(st);
+  SETTINGS = st;
   $("onboard").hidden = true;
-  switchTab("settings");
+  $("onboard-provider").innerHTML = "";
 });
 $("onboard-skip").addEventListener("click", async () => {
   const st = await load();
@@ -61,6 +67,7 @@ $("onboard-skip").addEventListener("click", async () => {
   await save(st);
   SETTINGS = st;
   $("onboard").hidden = true;
+  $("onboard-provider").innerHTML = "";
 });
 
 async function pickFolder(which: "input" | "output") {
@@ -86,9 +93,9 @@ async function runJob() {
   if (!input || !output) { out("الرجاء اختيار مجلد الملفات ومجلد الحفظ."); return; }
 
   SETTINGS = await load();
-  const prov = SETTINGS.providers.find(p => p.active) ?? SETTINGS.providers[0];
-  if (task !== "bootstrap" && (!prov.baseUrl || !prov.model || !prov.apiKey.trim())) {
-    out("لم يُضبط مفتاح API بعد — افتح «الإعدادات» وأدخله."); return;
+  const prov = activeProvider(SETTINGS);
+  if (task !== "bootstrap" && !providerReady(prov)) {
+    out("لم يُضبط مزود الذكاء الاصطناعي بعد — افتح «الإعدادات»، اختر المزود، والصق المفتاح."); return;
   }
 
   $("run").disabled = true;

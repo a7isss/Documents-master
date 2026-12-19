@@ -5,6 +5,7 @@ const esc = (v: string) =>
 
 // الكاتب — settings tab UI (Arabic RTL)
 import { load, save, Settings, hasKey } from "./settings";
+import { renderProviderSetup } from "./provider-setup";
 
 export async function renderSettings(container: HTMLElement) {
   const s = await load();
@@ -19,37 +20,11 @@ export async function renderSettings(container: HTMLElement) {
     return el;
   };
 
-  // --- Providers ---
-  const pCard = sec("مزودو الذكاء الاصطناعي");
-  s.providers.forEach((p, i) => {
-    const row = document.createElement("div");
-    row.className = "provider-row";
-    row.innerHTML = `
-      <label class="inline"><input type="radio" name="active-provider" ${p.active ? "checked" : ""}/> مفعّل</label>
-      <input class="p-name" value="${esc(p.name)}" placeholder="الاسم"/>
-      <input class="p-url" dir="ltr" value="${esc(p.baseUrl)}" placeholder="https://api.groq.com/openai/v1"/>
-      <input class="p-key" dir="ltr" type="password" value="${esc(p.apiKey)}" placeholder="مفتاح API (يُحفظ على جهازك فقط)"/>
-      <input class="p-model" dir="ltr" value="${esc(p.model)}" placeholder="اسم الموديل"/>
-      <button class="p-del">حذف</button>`;
-    row.querySelector(".p-del")!.addEventListener("click", () => { s.providers.splice(i, 1); save(s).then(() => renderSettings(container)); });
-    row.querySelectorAll("input").forEach(inp => inp.addEventListener("change", () => {
-      p.name = (row.querySelector(".p-name") as HTMLInputElement).value;
-      p.baseUrl = (row.querySelector(".p-url") as HTMLInputElement).value;
-      p.apiKey = (row.querySelector(".p-key") as HTMLInputElement).value;
-      p.model = (row.querySelector(".p-model") as HTMLInputElement).value;
-      p.active = (row.querySelector<HTMLInputElement>("input[type=radio]")!)!.checked;
-      if (p.active) s.providers.forEach((q, j) => { if (j !== i) q.active = false; });
-      save(s);
-    }));
-    pCard.appendChild(row);
-  });
-  const addBtn = document.createElement("button");
-  addBtn.textContent = "+ إضافة مزود (أي خدمة متوافقة مع OpenAI)";
-  addBtn.addEventListener("click", () => {
-    s.providers.push({ name: "مزود جديد", baseUrl: "", apiKey: "", model: "", active: false });
-    save(s).then(() => renderSettings(container));
-  });
-  pCard.appendChild(addBtn);
+  // --- Provider ---
+  const pCard = sec("مزود الذكاء الاصطناعي");
+  const host = document.createElement("div");
+  pCard.appendChild(host);
+  await renderProviderSetup(host);
 
   // --- Folders ---
   const fCard = sec("المجلدات");

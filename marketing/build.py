@@ -107,12 +107,15 @@ def work_screen(transcript: str, task_text: str, task_value="edit") -> str:
 
 def settings_screen() -> str:
     card = lambda title, inner: f'<section class="card"><h2>{title}</h2>{inner}</section>'
-    prov = ('<div class="provider-row"><label class="inline"><input type="radio" checked/> مفعّل</label>'
-            '<input class="p-name" value="Groq"/>'
-            '<input class="p-url" dir="ltr" value="https://api.groq.com/openai/v1"/>'
-            '<input class="p-key" dir="ltr" type="password" value="gsk_demo_key_hidden_000000"/>'
-            '<input class="p-model" dir="ltr" value="llama-3.3-70b-versatile"/><button class="p-del">حذف</button></div>'
-            '<button>+ إضافة مزود (أي خدمة متوافقة مع OpenAI)</button>')
+    prov = ('<div class="prov"><label>١. اختر المزود</label><select><option>Groq</option></select>'
+            '<p class="prov-blurb"><span class="badge free">مجاني للبدء</span> مجاني للبدء وسريع جدًا، دون بطاقة ائتمان — الخيار الموصى به.</p>'
+            '<label>٢. الصق مفتاح API <button type="button" class="help-btn">؟</button></label>'
+            '<div class="key-row"><input type="password" dir="ltr" value="gsk_demo_key_hidden_000000"/>'
+            '<button type="button" class="eye">👁</button><button type="button" class="get-key">احصل على مفتاحك ↗</button></div>'
+            '<p class="hint">يُحفظ المفتاح على جهازك فقط، ولا يُرسل إلا إلى المزود الذي اخترته.</p>'
+            '<button type="button" class="primary check">٣. تحقق وابدأ</button>'
+            '<div class="prov-status ok">✓ متصل وجاهز — الموديل: <b dir="ltr">openai/gpt-oss-120b</b></div>'
+            '<details class="prov-adv"><summary>متقدم: اختيار الموديل يدويًا</summary></details></div>')
     folder = lambda label, v: (f'<div class="row"><label class="full">{label}</label>'
                                f'<input readonly dir="ltr" value="{v}"/><button>اختيار…</button></div>')
     folders = folder("مجلد ملفاتي (المدخلات)", IN_DIR) + folder("مجلد الحفظ (المخرجات)", OUT_DIR) + \
@@ -120,7 +123,7 @@ def settings_screen() -> str:
     defaults = ('<label>لغة المستندات الافتراضية</label><select><option>العربية</option></select>'
                 '<label>صيغة الإخراج الافتراضية</label><select><option>Word (docx)</option></select>'
                 '<label class="inline"><input type="checkbox" checked/> تحقّق تلقائي من الملفات بعد كل تعديل (موصى به)</label>')
-    inner = card("مزودو الذكاء الاصطناعي", prov) + card("المجلدات", folders) + card("الإعدادات الافتراضية", defaults)
+    inner = card("مزود الذكاء الاصطناعي", prov) + card("المجلدات", folders) + card("الإعدادات الافتراضية", defaults)
     def patch(b):
         b = b.replace('<div id="sessions"></div>', f'<div id="sessions">{sessions_html()}</div>')
         b = b.replace('<main id="page-work">', '<main id="page-work" hidden>')
@@ -379,7 +382,7 @@ def _():
 @post("10-your-key")
 def _():
     return (f'<div class="pad"><div class="kicker">خصوصيتك</div><h1 style="font-size:72px">مفتاحك على جهازك<br/>والمزوّد باختيارك</h1>'
-            f'<div class="lead" style="font-size:29px">Groq أو أي خدمة متوافقة مع OpenAI. التجهيز والختم يعملان محليًا بالكامل.</div>'
+            f'<div class="lead" style="font-size:29px">Groq وGemini وOpenAI وClaude وغيرها — اختر المزود، الصق المفتاح، والباقي علينا. ابدأ مجانًا.</div>'
             f'<div style="margin-top:36px;margin-left:-200px">{window("settings.png", 470)}</div></div>'
             + brandbar()), ""
 

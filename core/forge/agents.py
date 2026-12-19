@@ -180,9 +180,11 @@ class OpenAICompatClient:
         self.timeout = timeout
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
-        payload = {"model": self.model, "messages": messages, "tools": tools or None,
-                   "temperature": 0.2}
-        headers = {"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"}
+        from .providers import headers as provider_headers
+        payload = {"model": self.model, "messages": messages, "temperature": 0.2}
+        if tools:
+            payload["tools"] = tools
+        headers = provider_headers(self.base, self.key)
         last_err = None
         for attempt in range(3):
             try:
@@ -199,9 +201,10 @@ class OpenAICompatClient:
                 if attempt < 2:
                     time.sleep(2 ** attempt * 2)
             except requests.HTTPError as e:
+                from .providers import explain
                 code = e.response.status_code if e.response is not None else 0
-                raise RuntimeError(
-                    f"تعذّر الاتصال بالمزود (رمز {code}) — تحقق من المفتاح أو حاول لاحقًا") from e
+                body = e.response.text if e.response is not None else ""
+                raise RuntimeError(explain(code, body)) from e
         raise RuntimeError(f"تعذّر الاتصال بالمزود بعد عدة محاولات — تحقق من الشبكة: {last_err}")
 
 # ---------- current date & time (from the user's clock) ----------

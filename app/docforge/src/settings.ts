@@ -1,5 +1,6 @@
 // الكاتب — settings persistence (providers, folders, sessions, onboarding flag).
 import { invoke } from "@tauri-apps/api/core";
+import { guessId, providerDef } from "./providers";
 
 export type Session = {
   id: string;
@@ -11,9 +12,17 @@ export type Session = {
   ok: boolean;
 };
 
+export type Provider = {
+  id?: string;            // catalog id (providers.ts); missing in 0.1.x settings
+  name: string; baseUrl: string; apiKey: string; model: string; active: boolean;
+  models?: string[];      // models offered by the last successful check
+  verified?: boolean;     // last check passed
+  modelManual?: boolean;  // user picked the model under «متقدم»
+};
+
 export type Settings = {
   onboarded: boolean;
-  providers: { name: string; baseUrl: string; apiKey: string; model: string; active: boolean }[];
+  providers: Provider[];
   folders: { input: string; output: string; templates: string };
   defaults: { language: "ar" | "en"; outputFormat: "docx" | "pdf" | "xlsx" | "pptx"; autoValidate: boolean };
   sessions: Session[];
@@ -22,7 +31,7 @@ export type Settings = {
 export const DEFAULTS: Settings = {
   onboarded: false,
   providers: [
-    { name: "Groq", baseUrl: "https://api.groq.com/openai/v1", apiKey: "", model: "llama-3.3-70b-versatile", active: true },
+    { id: "groq", name: "Groq", baseUrl: "https://api.groq.com/openai/v1", apiKey: "", model: "", active: true },
   ],
   folders: { input: "", output: "", templates: "" },
   defaults: { language: "ar", outputFormat: "docx", autoValidate: true },
@@ -35,7 +44,12 @@ export async function load(): Promise<Settings> {
   try {
     const raw = await invoke<string | null>("load_settings", { key: KEY });
     if (!raw) return structuredClone(DEFAULTS);
-    return { ...structuredClone(DEFAULTS), ...JSON.parse(raw) };
+    const s: Settings = { ...structuredClone(DEFAULTS), ...JSON.parse(raw) };
+    // migrate 0.1.x providers (no catalog id): keep key and model, attach the matching catalog entry
+    s.providers.forEach(p => { if (!p.id) { p.id = guessId(p.baseUrl); if (p.apiKey && p.model) p.verified = true; } });
+    if (!s.providers.length) s.providers = structuredClone(DEFAULTS.providers);
+    if (!s.providers.some(p => p.active)) s.providers[0].active = true;
+    return s;
   } catch {
     return structuredClone(DEFAULTS);
   }
@@ -53,6 +67,16 @@ export async function addSession(s: Session): Promise<Settings> {
   return st;
 }
 
+export function activeProvider(s: Settings): Provider {
+  return s.providers.find(p => p.active) ?? s.providers[0];
+}
+
+/** The active provider can run jobs: key present (or not needed) and a model chosen. */
+export function providerReady(p: Provider | undefined): boolean {
+  if (!p || !p.baseUrl || !p.model) return false;
+  return !providerDef(p.id).needsKey || !!p.apiKey.trim();
+}
+
 export function hasKey(s: Settings): boolean {
-  return s.providers.some(p => p.active ? !!p.apiKey.trim() : false) || s.providers.some(p => !!p.apiKey.trim());
+  return providerReady(activeProvider(s));
 }

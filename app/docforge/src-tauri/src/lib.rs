@@ -93,6 +93,24 @@ async fn pick_folder(app: tauri::AppHandle, title: String) -> Result<Option<Stri
     .map_err(|e| e.to_string())
 }
 
+/// Test a provider key and pick a working tool-calling model (forge.cli models).
+#[tauri::command]
+async fn check_provider(
+    app: tauri::AppHandle,
+    base_url: String,
+    api_key: String,
+    prefer: Vec<String>,
+    current: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let prefer = prefer.join(";;");
+        run_core(&app, &["models", "--base-url", &base_url, "--prefer", &prefer, "--current", &current],
+                 Some(&api_key))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn run_job(
@@ -212,7 +230,8 @@ async fn capture_forms(app: tauri::AppHandle, folder: String, output: String, ba
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![pick_folder, run_job, capture_forms,
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![pick_folder, run_job, capture_forms, check_provider,
             settings::save_settings, settings::load_settings])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -21,6 +21,8 @@ def main(argv=None):
     p = sub.add_parser("bootstrap"); p.add_argument("folder"); p.add_argument("out")
     p = sub.add_parser("agent"); p.add_argument("spec_file", help="JSON: {task, workdir, base_url, model, source?} — المفتاح يُقرأ من FORGE_API_KEY؛ مع source تُنسخ الملفات إلى workdir ولا تُعدَّل الأصول")
     p = sub.add_parser("stamp"); p.add_argument("pdf", help="ملف PDF أو مجلد ملفات PDF"); p.add_argument("--text"); p.add_argument("--image"); p.add_argument("--out", help="ملف الإخراج (لملف واحد) أو مجلد الإخراج (لمجلد)"); p.add_argument("--position", default="bottom-left")
+    p = sub.add_parser("models", help="فحص مفتاح المزود واختيار موديل تلقائيًا (المفتاح من FORGE_API_KEY)")
+    p.add_argument("--base-url", required=True); p.add_argument("--prefer", default=""); p.add_argument("--current", default="")
     p = sub.add_parser("skills", help="قائمة المهارات المضمّنة")
     p = sub.add_parser("skill", help="نص مهارة أو أحد مراجعها"); p.add_argument("name"); p.add_argument("part", nargs="?")
     p = sub.add_parser("rtl_audit"); p.add_argument("path")
@@ -64,6 +66,10 @@ def main(argv=None):
                           position=args.position, out=args.out)
         if not r.get("ok"):
             r["error"] = r.get("error") or "فشل الختم"
+    elif args.cmd == "models":
+        from .providers import check
+        r = check(args.base_url, os.environ.get("FORGE_API_KEY", ""),
+                  [x for x in args.prefer.split(";;") if x], args.current)
     elif args.cmd == "skills":
         from . import skills
         r = {"ok": True, "skills": skills.listing()}

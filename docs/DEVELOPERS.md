@@ -7,6 +7,7 @@
 | OpenCode skill | `.opencode/skills/forge/`, `app/skill/forge/` |
 | Agent Skills (SKILL.md registry, triggers, budgets) | `core/forge/skills/registry.json`, `core/forge/skills/*/` |
 | RTL audit/repair + Hijri tools | `core/forge/rtl.py`, `core/forge/hijri.py` |
+| AI providers: catalog, key guides, model preferences | `app/docforge/src/providers.ts` (UI `provider-setup.ts`); key check + model choice `core/forge/providers.py` |
 | Gate tests | `work/phase*_gate.py` |
 | Social images + logo build | `marketing/build.py`, `brand/` |
 | Plan and decision record | `docs/PLAN.md` |
@@ -30,6 +31,7 @@ work\venv\Scripts\python.exe -I work\phase_agents_gate.py
 work\venv\Scripts\python.exe -I work\phase_forms_gate.py
 work\venv\Scripts\python.exe -I work\phase_stamp_gate.py
 work\venv\Scripts\python.exe work\phase_skills_gate.py
+work\venv\Scripts\python.exe work\phase_providers_gate.py
 ```
 
 ## Adding or tuning a skill

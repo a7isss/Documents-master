@@ -91,6 +91,8 @@ prints one. Load the matching skill before working on that kind of file:
 (creating/repairing Word files), `arabic-writing` (any Arabic prose), `xlsx-rtl` (Arabic Excel), `hijri-dates` (any Hijri or dual date),
 `numbers-dates-check` (reviewing numbers, amounts, dates), `translation-review-ar-en` (Arabic↔English).
 
+**Provider key check:** `FORGE_API_KEY=… forge.cli models --base-url <url>` tests a key and picks a tool-calling model.
+
 **RTL and dates tools:** `forge.cli rtl_audit <file.docx|pptx>` (read-only), `forge.cli rtl_repair <file>` (in place, QA-gated,
 never changes the text), `forge.cli hijri <YYYY-MM-DD> [--to gregorian]` — never convert Hijri dates from memory.
 
