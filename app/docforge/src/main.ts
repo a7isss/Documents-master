@@ -1,5 +1,6 @@
 // الكاتب — main logic: sessions, onboarding, pipeline dispatch.
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { load, save, addSession, hasKey, Settings, DEFAULTS } from "./settings";
 import { renderSettings } from "./settings-ui";
 import { renderSamplePane } from "./samples-pane";
@@ -90,14 +91,17 @@ async function runJob() {
   $("run").disabled = true;
   out("جارٍ العمل…");
   const step = (m: string) => out(m, "step");
+  // live progress streamed from the core (role start, tool calls, verdicts)
+  const unlisten = await listen<ProgressEvent>("forge-progress", e => {
+    const line = describeProgress(e.payload);
+    if (line) step(line);
+  });
   try {
-    step("🧠 المخطط يقرأ طلبك ويفحص الملفات…");
     const res = await invoke<any>("run_job", {
       inputFolder: input, outputFolder: output, task,
       taskText: task === "stamp" ? stampText : taskText,
       baseUrl: prov.baseUrl, model: prov.model, apiKey: prov.apiKey.trim(),
     });
-    step(res.ok === false ? "⚠️ انتهت المعالجة مع تنبيهات." : "🛠️ الكاتب نفّذ التعديلات والمراجع اعتمدها.");
     out((res.ok === false ? "⚠️ " : "✅ ") + res.message);
     out("📁 " + res.folder, "path-line");
     (res.files ?? []).forEach((f: string) => out("   • " + f));
@@ -112,7 +116,32 @@ async function runJob() {
   } catch (e) {
     out("❌ " + String(e));
   } finally {
+    unlisten();
     $("run").disabled = false;
+  }
+}
+
+type ProgressEvent = { type: string; role?: string; name?: string; tool?: string; target?: string;
+  error?: string; approved?: boolean | null; round?: number; copied?: number; kept?: number; finished?: boolean };
+
+const ROLE_ICON: Record<string, string> = { planner: "🧠", writer: "🛠️", reviewer: "🔍" };
+const ROLE_NAME: Record<string, string> = { planner: "المخطط", writer: "الكاتب", reviewer: "المراجع" };
+const TOOL_VERB: Record<string, string> = {
+  read: "يقرأ", search: "يبحث في", outline: "يفحص بنية", patch: "يعدّل",
+  validate: "يتحقق من", manifest: "يُعدّ بيان المخرجات", bootstrap: "يستخرج النمط من", verdict: "يُصدر حكمه",
+};
+const baseName = (p?: string) => (p ?? "").split(/[\\/]/).pop() ?? "";
+
+function describeProgress(e: ProgressEvent): string | null {
+  const who = ROLE_NAME[e.role ?? ""] ?? e.name ?? "";
+  switch (e.type) {
+    case "workspace": return `📂 نُسخت ${e.copied ?? 0} ملفات إلى مجلد الحفظ — لن تُعدَّل ملفاتك الأصلية.`;
+    case "role_start": return `${ROLE_ICON[e.role ?? ""] ?? "•"} ${who} بدأ العمل…`;
+    case "tool": return `   ${who} ${TOOL_VERB[e.tool ?? ""] ?? e.tool} ${baseName(e.target)}`.trimEnd();
+    case "tool_error": return `   ⚠️ ${who}: ${e.error ?? "فشلت الأداة"}`;
+    case "verdict": return e.approved === true ? "✅ المراجع اعتمد النتيجة."
+      : e.approved === false ? `↩️ المراجع طلب تصحيحًا (الجولة ${e.round}).` : "❔ لم يُصدر المراجع حكمًا واضحًا.";
+    default: return null;
   }
 }
 

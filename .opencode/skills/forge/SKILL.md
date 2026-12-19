@@ -76,8 +76,14 @@ Patch spec shapes (auto mode detects backend by keys):
 and `glossary.json` with the user before generation; treat them as binding conventions.
 
 **Multi-agent pipeline (GUI parity):** `forge.cli agent <spec.json>` runs
-المخطط → الكاتب → المراجع with bounded correction rounds. Spec: `{task, workdir, base_url, model}`;
-the API key is read from the `FORGE_API_KEY` environment variable — never put keys in the spec file.
+المخطط → الكاتب → المراجع with bounded correction rounds. Spec: `{task, workdir, base_url, model, source}`;
+with `source`, the source folder is copied into `workdir` first and the agents edit only those
+copies (source == workdir is refused). Agent tools cannot touch paths outside `workdir`. The reviewer
+decides with a `verdict` tool call (approved true/false + notes), not a phrase.
+The API key is read from the `FORGE_API_KEY` environment variable — never put keys in the spec file.
+
+**Stamping:** `forge.cli stamp <file.pdf|folder> --text … [--out file|folder]` — a folder stamps every
+PDF in it into `--out` as `<name>_stamped.pdf`. Always confirm with the user before stamping.
 
 **In-place patching:** `patch` without `--out` now edits the file in place after an
 internal QA gate (all package parts preserved, RTL markers intact). Pass `--out` when the

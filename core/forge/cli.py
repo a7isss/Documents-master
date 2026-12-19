@@ -19,8 +19,8 @@ def main(argv=None):
     p = sub.add_parser("validate"); p.add_argument("original"); p.add_argument("edited")
     p = sub.add_parser("manifest"); p.add_argument("folder"); p.add_argument("files", nargs="+")
     p = sub.add_parser("bootstrap"); p.add_argument("folder"); p.add_argument("out")
-    p = sub.add_parser("agent"); p.add_argument("spec_file", help="JSON: {task, workdir, base_url, model} — المفتاح يُقرأ من FORGE_API_KEY")
-    p = sub.add_parser("stamp"); p.add_argument("pdf"); p.add_argument("--text"); p.add_argument("--image"); p.add_argument("--out"); p.add_argument("--position", default="bottom-left")
+    p = sub.add_parser("agent"); p.add_argument("spec_file", help="JSON: {task, workdir, base_url, model, source?} — المفتاح يُقرأ من FORGE_API_KEY؛ مع source تُنسخ الملفات إلى workdir ولا تُعدَّل الأصول")
+    p = sub.add_parser("stamp"); p.add_argument("pdf", help="ملف PDF أو مجلد ملفات PDF"); p.add_argument("--text"); p.add_argument("--image"); p.add_argument("--out", help="ملف الإخراج (لملف واحد) أو مجلد الإخراج (لمجلد)"); p.add_argument("--position", default="bottom-left")
     p = sub.add_parser("capture"); p.add_argument("folder"); p.add_argument("out"); p.add_argument("--base-url"); p.add_argument("--model")
     args = ap.parse_args(argv)
 
@@ -46,13 +46,17 @@ def main(argv=None):
             else:
                 api_key = os.environ.get("FORGE_API_KEY") or spec.get("api_key", "")
                 client = OpenAICompatClient(spec["base_url"], api_key, spec["model"])
-                r = run_pipeline(client, spec["task"], spec["workdir"])
+                r = run_pipeline(client, spec["task"], spec["workdir"], source=spec.get("source") or None)
         except Exception as e:
             r = {"ok": False, "error": str(e)}
     elif args.cmd == "stamp":
-        from .stamp import stamp_pdf
-        r = stamp_pdf(args.pdf, text=args.text or None, image=args.image,
-                      position=args.position, out=args.out)
+        from .stamp import stamp_pdf, stamp_folder
+        if os.path.isdir(args.pdf):
+            r = stamp_folder(args.pdf, args.out or args.pdf, text=args.text or None,
+                             image=args.image, position=args.position)
+        else:
+            r = stamp_pdf(args.pdf, text=args.text or None, image=args.image,
+                          position=args.position, out=args.out)
         if not r.get("ok"):
             r["error"] = r.get("error") or "فشل الختم"
     elif args.cmd == "capture":

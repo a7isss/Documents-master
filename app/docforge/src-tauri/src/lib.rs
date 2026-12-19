@@ -1,5 +1,6 @@
+use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 pub mod settings;
@@ -33,42 +34,86 @@ fn core_env(api_key: Option<&str>) -> Vec<(String, String)> {
     env
 }
 
+const PROGRESS_PREFIX: &str = "@@forge ";
+
+/// Runs `python -m forge.cli <args>`. Progress lines the core writes on stderr
+/// (`@@forge {json}`) are forwarded live to the UI as `forge-progress` events.
 fn run_core(app: &tauri::AppHandle, args: &[&str], api_key: Option<&str>) -> Result<serde_json::Value, String> {
-    let out = Command::new(python(app))
+    let mut child = Command::new(python(app))
         .args(["-m", "forge.cli"])
         .args(args)
         .envs(core_env(api_key))
+        .env("FORGE_PROGRESS", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .output()
+        .spawn()
         .map_err(|e| format!("فشل تشغيل محرك الكاتب — تأكد من تثبيت بايثون: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("فشل محرك المعالجة: {}", String::from_utf8_lossy(&out.stderr)));
+
+    let stderr = child.stderr.take().expect("stderr piped");
+    let app2 = app.clone();
+    let reader = std::thread::spawn(move || {
+        let mut rest = String::new();
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if let Some(json) = line.strip_prefix(PROGRESS_PREFIX) {
+                if let Ok(ev) = serde_json::from_str::<serde_json::Value>(json) {
+                    let _ = app2.emit("forge-progress", ev);
+                    continue;
+                }
+            }
+            rest.push_str(&line);
+            rest.push('\n');
+        }
+        rest
+    });
+
+    let out = child.wait_with_output().map_err(|e| format!("فشل محرك المعالجة: {e}"))?;
+    let stderr_text = reader.join().unwrap_or_default();
+    // the CLI prints a JSON result even when ok=false (exit 1); prefer it over raw stderr
+    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+        return Ok(v);
     }
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("مخرجات غير صالحة من المحرك: {e}"))
+    if !out.status.success() {
+        return Err(format!("فشل محرك المعالجة: {stderr_text}"));
+    }
+    Err("مخرجات غير صالحة من المحرك".into())
 }
 
+// Commands that block (dialogs, the Python core) are async and run their work on a
+// blocking thread, so the window never freezes while an agent job runs.
 #[tauri::command]
-fn pick_folder(app: tauri::AppHandle, title: String) -> Option<String> {
-    app.dialog()
-        .file()
-        .set_title(&title)
-        .blocking_pick_folder()
-        .map(|p| p.to_string())
+async fn pick_folder(app: tauri::AppHandle, title: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title(&title)
+            .blocking_pick_folder()
+            .map(|p| p.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
-// Native confirmation dialog for stamping/signing — the UI must call this BEFORE run_job(task=stamp).
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
-fn confirm_stamp(app: tauri::AppHandle, summary: String) -> bool {
-    app.dialog()
-        .message(summary)
-        .title("تأكيد الختم/التوقيع")
-        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom("تأكيد والختم".into(), "إلغاء".into()))
-        .blocking_show()
+async fn run_job(
+    app: tauri::AppHandle,
+    input_folder: String,
+    output_folder: String,
+    task: String,
+    task_text: String,
+    base_url: String,
+    model: String,
+    api_key: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_job_blocking(app, input_folder, output_folder, task, task_text, base_url, model, api_key)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
-fn run_job(
+#[allow(clippy::too_many_arguments)]
+fn run_job_blocking(
     app: tauri::AppHandle,
     input_folder: String,
     output_folder: String,
@@ -89,7 +134,7 @@ fn run_job(
                 return Err("نص الختم فارغ — اكتب نص الختم أولًا".into());
             }
             let summary = format!(
-                "سيتم ختم الملفات في «{}» بالنص: «{}» وحفظها في «{}». هل تريد المتابعة؟",
+                "سيتم ختم ملفات PDF في «{}» بالنص: «{}» وحفظها في «{}». هل تريد المتابعة؟",
                 input_folder, task_text, output_folder
             );
             let confirmed = app.dialog()
@@ -104,18 +149,20 @@ fn run_job(
                     "files": [], "ok": false
                 }));
             }
-            run_core(&app, &["stamp", &input_folder, "--text", &task_text, "--out",
-                       &format!("{}/{}_stamped.pdf", output_folder.trim_end_matches(['\\','/']),
-                                std::path::Path::new(&input_folder).file_stem().and_then(|s| s.to_str()).unwrap_or("doc"))],
-                     None)
+            // every PDF in the input folder -> <output>/<name>_stamped.pdf (originals untouched)
+            run_core(&app, &["stamp", &input_folder, "--text", &task_text, "--out", &output_folder], None)
         }
         // create/edit: full agent pipeline (المخطط → الكاتب → المراجع)
         _ => {
+            // agents work on COPIES in the output folder; the input folder is never edited
             let spec = serde_json::json!({
-                "task": task_text, "workdir": input_folder,
+                "task": task_text, "workdir": output_folder, "source": input_folder,
                 "base_url": base_url, "model": model
             });
-            let spec_path = std::env::temp_dir().join(format!("alkatib-spec-{}.json", std::process::id()));
+            let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos()).unwrap_or(0);
+            let spec_path = std::env::temp_dir()
+                .join(format!("alkatib-spec-{}-{}.json", std::process::id(), nonce));
             std::fs::write(&spec_path, serde_json::to_string_pretty(&spec).unwrap())
                 .map_err(|e| e.to_string())?;
             let res = run_core(&app, &["agent", &spec_path.to_string_lossy()], Some(&api_key));
@@ -153,8 +200,12 @@ fn run_job(
 
 // Rust: run the capture model (LLM-assisted style & forms extraction)
 #[tauri::command]
-fn capture_forms(app: tauri::AppHandle, folder: String, output: String, base_url: String, model: String, api_key: String) -> Result<serde_json::Value, String> {
-    run_core(&app, &["capture", &folder, &output, "--base-url", &base_url, "--model", &model], Some(&api_key))
+async fn capture_forms(app: tauri::AppHandle, folder: String, output: String, base_url: String, model: String, api_key: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_core(&app, &["capture", &folder, &output, "--base-url", &base_url, "--model", &model], Some(&api_key))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

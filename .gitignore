@@ -6,3 +6,5 @@ __pycache__/
 app/docforge/src-tauri/resources/python/
 app/docforge/dist/
 app/docforge/node_modules/
+work/phase_agents/
+work/phase_stamp/

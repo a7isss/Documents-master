@@ -6,60 +6,147 @@
 #   الكاتب (Writer)   — drafts/edits documents per style profile + glossary
 #   المراجع (Reviewer) — validates outputs, enforces glossary/style, requests fixes
 # Any OpenAI-compatible client can be injected for offline tests.
-import os, json, time, requests
+#
+# Safety rules enforced here (not left to the prompts):
+#   * every tool path is confined to the job workspace (no absolute escapes, no ..)
+#   * the workspace is a COPY of the user's source folder — originals are never edited
+#   * the reviewer's decision is a structured `verdict` tool call, not a phrase match
+import os, sys, json, time, shutil, requests
 
 MAX_STEPS = 40
 
+# ---------- progress events (read live by the Tauri bridge) ----------
+
+PROGRESS_PREFIX = "@@forge "
+
+
+def emit(event: dict) -> None:
+    """One JSON progress line on stderr, only when the host asked for it."""
+    if os.environ.get("FORGE_PROGRESS") != "1":
+        return
+    try:
+        sys.stderr.write(PROGRESS_PREFIX + json.dumps(event, ensure_ascii=False) + "\n")
+        sys.stderr.flush()
+    except Exception:
+        pass
+
+# ---------- workspace confinement ----------
+
+def confine(workdir: str, p: str) -> str:
+    """Resolve p against the workspace; refuse anything that lands outside it."""
+    root = os.path.realpath(workdir)
+    full = os.path.realpath(p if os.path.isabs(p) else os.path.join(root, p))
+    try:
+        inside = os.path.normcase(os.path.commonpath([root, full])) == os.path.normcase(root)
+    except ValueError:  # different drives on Windows
+        inside = False
+    if not inside:
+        raise PermissionError(f"المسار خارج مجلد العمل وغير مسموح: {p}")
+    return full
+
+
+SKIP_FILES = ("~$",)            # Office lock files
+SKIP_SUFFIXES = (".forge-tmp",)
+
+
+def prepare_workspace(source: str, workdir: str) -> dict:
+    """Copy the user's source folder into the workspace so agents edit copies only.
+    Files already in the workspace are kept (earlier results are not overwritten)."""
+    src, dst = os.path.realpath(source), os.path.realpath(workdir)
+    if not os.path.isdir(src):
+        return {"ok": False, "error": f"مجلد الملفات غير موجود: {source}"}
+    if os.path.normcase(src) == os.path.normcase(dst):
+        return {"ok": False, "error": "مجلد الحفظ يجب أن يختلف عن مجلد الملفات — لن نعدّل ملفاتك الأصلية"}
+    os.makedirs(dst, exist_ok=True)
+    copied, kept = [], []
+    for root, dirs, files in os.walk(src):
+        # never recurse into the workspace itself when it lives inside the source
+        dirs[:] = [d for d in dirs
+                   if os.path.normcase(os.path.realpath(os.path.join(root, d))) != os.path.normcase(dst)]
+        rel = os.path.relpath(root, src)
+        target_dir = dst if rel == "." else os.path.join(dst, rel)
+        os.makedirs(target_dir, exist_ok=True)
+        for f in files:
+            if f.startswith(SKIP_FILES) or f.endswith(SKIP_SUFFIXES):
+                continue
+            t = os.path.join(target_dir, f)
+            if os.path.exists(t):
+                kept.append(t)
+                continue
+            shutil.copy2(os.path.join(root, f), t)
+            copied.append(t)
+    return {"ok": True, "copied": copied, "kept": kept}
+
 # ---------- tool registry (same verbs as forge.cli) ----------
 
-def get_tools(workdir: str) -> list[dict]:
-    import sys
+def get_tools(workdir: str, state: dict | None = None, source: str | None = None):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from forge import read, search, outline, patch, validate, manifest, bootstrap
-    def w(p):  # resolve relative paths against the job workspace
-        return p if os.path.isabs(p) else os.path.join(workdir, p)
+    state = state if state is not None else {}
+    state.setdefault("changed", [])
+    w = lambda p: confine(workdir, p)
+
     def tool_read(paths: list[str]): return read([w(p) for p in paths])
     def tool_search(path: str, query: str): return search(w(path), query)
     def tool_outline(path: str): return outline(w(path))
     def tool_patch(path: str, edits: list[dict], mode: str = "auto", out: str | None = None):
-        return patch(w(path), edits, mode=mode, out=w(out) if out else None)
-    def tool_validate(original: str, edited: str): return validate(w(original), w(edited))
+        r = patch(w(path), edits, mode=mode, out=w(out) if out else None)
+        if r.get("ok"):
+            changed = r.get("output_path") or (w(out) if out else w(path))
+            if changed not in state["changed"]:
+                state["changed"].append(changed)
+        return r
+    def tool_validate(original: str, edited: str):
+        o, e = w(original), w(edited)
+        # in-place edits make the workspace copy the edited file; compare it against
+        # the untouched source (read-only) instead of against itself
+        if source and os.path.normcase(o) == os.path.normcase(e):
+            base = os.path.join(os.path.realpath(source), os.path.relpath(e, os.path.realpath(workdir)))
+            if os.path.isfile(base):
+                o = base
+        return validate(o, e)
     def tool_manifest(files: list[str]): return manifest(workdir, [w(f) for f in files])
     def tool_bootstrap(folder: str): return bootstrap(w(folder), workdir)
+    def tool_verdict(approved: bool, notes: str = ""):
+        state["verdict"] = {"approved": bool(approved), "notes": notes or ""}
+        return {"ok": True, "recorded": state["verdict"]}
 
     registry = {
         "read": tool_read, "search": tool_search, "outline": tool_outline,
         "patch": tool_patch, "validate": tool_validate, "manifest": tool_manifest,
-        "bootstrap": tool_bootstrap,
+        "bootstrap": tool_bootstrap, "verdict": tool_verdict,
     }
     specs = [
-        {"name": "read", "description": "قراءة مستند docx/xlsx/pptx/pdf كنص نظيف", "params": {"paths": {"type": "array", "items": {"type": "string"}}}},
-        {"name": "search", "description": "بحث داخل مستند واحد مع عناوين الإصابة", "params": {"path": {"type": "string"}, "query": {"type": "string"}}},
-        {"name": "outline", "description": "مخطط عنونة المستند (عناوين/جداول/شرائح) قبل أي تعديل", "params": {"path": {"type": "string"}}},
-        {"name": "patch", "description": "تعديل جراحي محفوظ على المستند (قائمة تعديلات JSON)", "params": {"path": {"type": "string"}, "edits": {"type": "array", "items": {"type": "object"}}, "mode": {"type": "string", "enum": ["auto", "address", "text"]}, "out": {"type": "string"}}},
-        {"name": "validate", "description": "فحص ما بعد التعديل: سلامة الملف، حفظ الأجزاء، الحفاظ على RTL", "params": {"original": {"type": "string"}, "edited": {"type": "string"}}},
-        {"name": "manifest", "description": "بيان المخرجات النهائية مع مسار المجلد للمستخدم", "params": {"files": {"type": "array", "items": {"type": "string"}}}},
-        {"name": "bootstrap", "description": "استخراج النمط والمصطلحات والقوالب من مجلد ملفات موجود", "params": {"folder": {"type": "string"}}},
+        {"name": "read", "description": "قراءة مستند docx/xlsx/pptx/pdf كنص نظيف", "params": {"paths": {"type": "array", "items": {"type": "string"}}}, "required": ["paths"]},
+        {"name": "search", "description": "بحث داخل مستند واحد مع عناوين الإصابة", "params": {"path": {"type": "string"}, "query": {"type": "string"}}, "required": ["path", "query"]},
+        {"name": "outline", "description": "مخطط عنونة المستند (عناوين/جداول/شرائح) قبل أي تعديل", "params": {"path": {"type": "string"}}, "required": ["path"]},
+        {"name": "patch", "description": "تعديل جراحي محفوظ على المستند (قائمة تعديلات JSON)", "params": {"path": {"type": "string"}, "edits": {"type": "array", "items": {"type": "object"}}, "mode": {"type": "string", "enum": ["auto", "address", "text"]}, "out": {"type": "string"}}, "required": ["path", "edits"]},
+        {"name": "validate", "description": "فحص ما بعد التعديل: سلامة الملف، حفظ الأجزاء، الحفاظ على RTL", "params": {"original": {"type": "string"}, "edited": {"type": "string"}}, "required": ["original", "edited"]},
+        {"name": "manifest", "description": "بيان المخرجات النهائية مع مسار المجلد للمستخدم", "params": {"files": {"type": "array", "items": {"type": "string"}}}, "required": ["files"]},
+        {"name": "bootstrap", "description": "استخراج النمط والمصطلحات والقوالب من مجلد ملفات موجود", "params": {"folder": {"type": "string"}}, "required": ["folder"]},
+        {"name": "verdict", "description": "حكم المراجع النهائي: approved=true للقبول، أو approved=false مع notes تصف التصحيح المطلوب بدقة", "params": {"approved": {"type": "boolean"}, "notes": {"type": "string"}}, "required": ["approved"]},
     ]
-    return [{"type": "function", "function": {**s, "parameters": {"type": "object", "properties": s["params"], "required": [k for k, v in s["params"].items() if k not in ("mode", "out")]}}} for s in specs], registry
+    return [{"type": "function", "function": {"name": s["name"], "description": s["description"],
+             "parameters": {"type": "object", "properties": s["params"], "required": s["required"]}}}
+            for s in specs], registry
 
 # ---------- roles (Arabic-first system prompts) ----------
 
 ROLES = {
     "planner": {
         "name": "المخطط",
-        "system": "أنت المخطط في مصنع المستندات «الكاتب». مهمتك قراءة طلب المستخدم وفحص الملفات المتاحة (read/outline/bootstrap) ثم إنتاج خطة تنفيذ موجزة بالعربية: الملفات المستهدفة، القوالب والنمط المطلوب، وخطوات الكاتب. لا تعدّل ملفات. أنهِ مهمتك بكلمة «الخطة جاهزة».",
+        "system": "أنت المخطط في مصنع المستندات «الكاتب». مهمتك قراءة طلب المستخدم وفحص الملفات المتاحة في مجلد العمل (read/outline/bootstrap) ثم إنتاج خطة تنفيذ موجزة بالعربية: الملفات المستهدفة، القوالب والنمط المطلوب، وخطوات الكاتب. استخدم مسارات نسبية داخل مجلد العمل فقط. لا تعدّل ملفات. أنهِ مهمتك بكلمة «الخطة جاهزة».",
         "tools": ["read", "search", "outline", "bootstrap"],
     },
     "writer": {
         "name": "الكاتب",
-        "system": "أنت الكاتب في مصنع المستندات «الكاتب». اتبع خطة المخطط والنمط المخزّن في forge-profile/ (إن وجد). القواعد الصارمة: لا تعيد كتابة ملف كاملاً لتعديل سطر؛ استخدم outline قبل أي تعديل؛ استخدم patch بتعديلات محفوظة (old_text/old_value)؛ تحقّق دائماً بـ validate قبل التسليم. اكتب بالعربية الفصحى واضحة واترك الهوية التنظيمية كما هي. أنهِ مهمتك بكلمة «الصياغة جاهزة».",
+        "system": "أنت الكاتب في مصنع المستندات «الكاتب». اتبع خطة المخطط والنمط المخزّن في forge-profile/ (إن وجد). القواعد الصارمة: اعمل فقط على الملفات داخل مجلد العمل بمسارات نسبية؛ لا تعيد كتابة ملف كاملاً لتعديل سطر؛ استخدم outline قبل أي تعديل؛ استخدم patch بتعديلات محفوظة (old_text/old_value)؛ تحقّق دائماً بـ validate قبل التسليم. اكتب بالعربية الفصحى واضحة واترك الهوية التنظيمية كما هي. أنهِ مهمتك بكلمة «الصياغة جاهزة».",
         "tools": ["read", "search", "outline", "patch", "validate", "manifest"],
     },
     "reviewer": {
         "name": "المراجع",
-        "system": "أنت المراجع في مصنع المستندات «الكاتب». افحص مخرجات الكاتب: run validate على كل ملف تم تعديله، وتأكد من الالتزام بالمصطلحات (glossary.json) والنمط (style.json). إن وجدت خللاً اطلب تصحيحاً محدداً من الكاتب بصيغة «تصحيح مطلوب: ...». إن سار كل شيء قل «مقبول» ثم اطلب إصدار البيان النهائي عبر manifest.",
-        "tools": ["read", "outline", "validate", "manifest"],
+        "system": "أنت المراجع في مصنع المستندات «الكاتب». افحص مخرجات الكاتب: شغّل validate على كل ملف تم تعديله، وتأكد من الالتزام بالمصطلحات (glossary.json) والنمط (style.json). يجب أن تنهي مراجعتك دائماً باستدعاء أداة verdict: approved=true إن كان كل شيء سليماً، أو approved=false مع notes تصف التصحيح المطلوب من الكاتب بدقة.",
+        "tools": ["read", "outline", "validate", "manifest", "verdict"],
     },
 }
 
@@ -97,17 +184,37 @@ class OpenAICompatClient:
                     f"تعذّر الاتصال بالمزود (رمز {code}) — تحقق من المفتاح أو حاول لاحقًا") from e
         raise RuntimeError(f"تعذّر الاتصال بالمزود بعد عدة محاولات — تحقق من الشبكة: {last_err}")
 
+# ---------- reviewer verdict ----------
+
+_REJECT_MARKERS = ("غير مقبول", "ليس مقبول", "ليست مقبولة", "غير مقبولة", "مرفوض",
+                   "لا يُقبل", "لا يقبل", "تصحيح مطلوب")
+
+
+def text_verdict(text: str | None) -> bool | None:
+    """Fallback for models that answer in prose instead of calling `verdict`.
+    Any rejection marker wins over «مقبول» (so «غير مقبول» is a rejection)."""
+    t = text or ""
+    if any(m in t for m in _REJECT_MARKERS):
+        return False
+    if "مقبول" in t:
+        return True
+    return None
+
 # ---------- orchestration ----------
 
-def run_role(client, role_key: str, user_task: str, workdir: str, history: list[dict] | None = None, max_steps: int = MAX_STEPS) -> dict:
+def run_role(client, role_key: str, user_task: str, workdir: str, history: list[dict] | None = None,
+             max_steps: int = MAX_STEPS, state: dict | None = None, source: str | None = None) -> dict:
     role = ROLES[role_key]
-    specs, registry = get_tools(workdir)
+    state = state if state is not None else {}
+    state.pop("verdict", None)
+    specs, registry = get_tools(workdir, state, source)
     allowed = [s for s in specs if s["function"]["name"] in role["tools"]]
     messages = [{"role": "system", "content": role["system"]}]
     if history:
         messages += history
     messages.append({"role": "user", "content": user_task})
     transcript, final = [], None
+    emit({"type": "role_start", "role": role_key, "name": role["name"]})
     for _ in range(max_steps):
         msg = client.chat(messages, tools=allowed)
         if msg.get("tool_calls"):
@@ -119,10 +226,18 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
                     args = json.loads(tc["function"].get("arguments") or "{}")
                 except json.JSONDecodeError:
                     args = {}
+                emit({"type": "tool", "role": role_key, "tool": name,
+                      "target": args.get("path") or args.get("edited") or args.get("folder") or ""})
                 try:
-                    result = registry[name](**args) if name in registry else {"ok": False, "error": "أداة غير معروفة"}
+                    if name not in registry or name not in role["tools"]:
+                        result = {"ok": False, "error": "أداة غير معروفة أو غير مسموحة لهذا الدور"}
+                    else:
+                        result = registry[name](**args)
                 except Exception as e:
                     result = {"ok": False, "error": f"فشل تنفيذ الأداة {name}: {e}"}
+                if isinstance(result, dict) and result.get("ok") is False:
+                    emit({"type": "tool_error", "role": role_key, "tool": name,
+                          "error": str(result.get("error", ""))[:200]})
                 result = json.dumps(result, ensure_ascii=False)[:4000]
                 if len(result) >= 4000:
                     result += "…(مقتطع — استخدم search أو outline لاستهداف الجزء المطلوب)"
@@ -132,42 +247,64 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
             final = msg.get("content") or ""
             messages.append({"role": "assistant", "content": final})
             break
+    emit({"type": "role_end", "role": role_key, "finished": final is not None})
     return {"role": role["name"], "final": final, "transcript": transcript,
-            "messages": messages, "finished": final is not None}
+            "messages": messages, "finished": final is not None,
+            "verdict": state.get("verdict")}
 
-def run_pipeline(client, user_task: str, workdir: str) -> dict:
-    """المخطط → الكاتب → المراجع (حتى دورتي تصحيح فعليًّا)، ثم بيان المخرجات."""
+
+def run_pipeline(client, user_task: str, workdir: str, source: str | None = None) -> dict:
+    """المخطط → الكاتب → المراجع (حتى دورتي تصحيح فعليًّا)، ثم بيان المخرجات.
+    With `source`, the source folder is first copied into `workdir` and agents only
+    ever touch the copies."""
+    from .engine import manifest
+    folder = os.path.abspath(workdir)
     try:
+        if source:
+            prep = prepare_workspace(source, workdir)
+            if not prep["ok"]:
+                return {"ok": False, "error": prep["error"],
+                        "arabic_summary": {"message": prep["error"], "folder": folder}}
+            emit({"type": "workspace", "copied": len(prep["copied"]), "kept": len(prep["kept"])})
+        state: dict = {"changed": []}
         history = []
-        plan = run_role(client, "planner", user_task, workdir)
+        plan = run_role(client, "planner", user_task, workdir, state=state, source=source)
         history += plan["messages"][1:]
         draft_task = f"طلب المستخدم: {user_task}\n\nخطة المخطط:\n{plan['final'] or '(لا خطة)'}"
-        draft = run_role(client, "writer", draft_task, workdir, history=history)
-        review = None
+        draft = run_role(client, "writer", draft_task, workdir, history=history, state=state, source=source)
+        review, approved = None, None
         for round_no in range(3):  # 1 review + up to 2 correction rounds
             review_task = (f"طلب المستخدم: {user_task}\n\nراجع مخرجات الكاتب (الجولة {round_no + 1}):\n"
                            f"{draft['final'] or ''}")
             review = run_role(client, "reviewer", review_task, workdir,
-                              history=draft["messages"][1:])
-            if "تصحيح مطلوب" in (review["final"] or ""):
-                fix_task = (f"المراجع طلب تصحيحًا في الجولة {round_no + 1}:\n{review['final']}\n\n"
+                              history=draft["messages"][1:], state=state, source=source)
+            v = review["verdict"]
+            approved = v["approved"] if v else text_verdict(review["final"])
+            notes = (v or {}).get("notes") or review["final"] or ""
+            emit({"type": "verdict", "approved": approved, "round": round_no + 1})
+            if approved is False and round_no < 2:
+                fix_task = (f"المراجع طلب تصحيحًا في الجولة {round_no + 1}:\n{notes}\n\n"
                             f"نفّذ التصحيحات على نفس الملفات ثم تحقق بـ validate.")
                 draft = run_role(client, "writer", fix_task, workdir,
-                                 history=draft["messages"][1:])
+                                 history=draft["messages"][1:], state=state, source=source)
             else:
                 break
-        ok = all(x["finished"] for x in (plan, draft, review)) and "مقبول" in (review["final"] or "")
+        ok = all(x["finished"] for x in (plan, draft, review)) and approved is True
         summary = ({"message": "أنجز فريق الكاتبين المهمة. مخرجاتك في المجلد التالي:",
-                    "folder": os.path.abspath(workdir)} if ok else
+                    "folder": folder} if ok else
                    {"message": "توقفت المهمة قبل اكتمالها أو رُفضت من المراجع — راجع سجل الجلسة.",
-                    "folder": os.path.abspath(workdir)})
+                    "folder": folder})
+        verdict = review["verdict"] or {}
         return {
             "ok": ok,
             "agents": [plan["role"], draft["role"], review["role"]],
-            "plan": plan["final"], "draft": draft["final"], "review": review["final"],
+            "plan": plan["final"], "draft": draft["final"],
+            "review": verdict.get("notes") or review["final"],
+            "approved": approved,
             "review_transcript": review["transcript"],
+            "manifest": manifest(folder, state["changed"]),
             "arabic_summary": summary,
         }
     except RuntimeError as e:
         return {"ok": False, "error": str(e),
-                "arabic_summary": {"message": f"توقفت المهمة: {e}", "folder": os.path.abspath(workdir)}}
+                "arabic_summary": {"message": f"توقفت المهمة: {e}", "folder": folder}}

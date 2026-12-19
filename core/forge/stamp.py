@@ -1,6 +1,6 @@
 # forge.stamp — signing & stamping module (PDF).
 # RULE: the GUI/skill must always prompt the user for confirmation BEFORE calling these.
-import os, fitz  # pymupdf
+import os, html, fitz  # pymupdf
 
 _FONTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor", "fonts")
 
@@ -54,7 +54,7 @@ def stamp_pdf(path: str, text: str | None = None, image: str | None = None,
                        f"div {{ font-family: amiri; font-size: {font_size}px; "
                        f"color: rgb({rgb}); opacity: {opacity}; direction: rtl; "
                        f"text-align: right; }}")
-                ok, rc = page.insert_htmlbox(rect, f"<div>{text}</div>", css=css, archive=arch)
+                ok, rc = page.insert_htmlbox(rect, f"<div>{html.escape(text)}</div>", css=css, archive=arch)
                 if ok < 0:  # -1: content didn't fit → still worth warning, not fatal
                     pass
             if image:
@@ -74,3 +74,32 @@ def stamp_pdf(path: str, text: str | None = None, image: str | None = None,
         return {"ok": True, "output": out, "pages": len(targets), "arabic_ok": arabic_ok}
     except Exception as e:
         return {"ok": False, "error": f"فشل الختم: {e}"}
+
+
+def stamp_folder(folder: str, out_dir: str, text: str | None = None, image: str | None = None,
+                 position: str = "bottom-left") -> dict:
+    """Stamp every PDF directly inside `folder` into `out_dir` as <name>_stamped.pdf.
+    Originals are never touched; already-stamped outputs are skipped."""
+    from .engine import manifest
+    folder = os.path.abspath(folder)
+    if not os.path.isdir(folder):
+        return {"ok": False, "error": "مجلد الملفات غير موجود"}
+    out_dir = os.path.abspath(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
+    pdfs = sorted(f for f in os.listdir(folder)
+                  if f.lower().endswith(".pdf") and not f.lower().endswith("_stamped.pdf")
+                  and os.path.isfile(os.path.join(folder, f)))
+    if not pdfs:
+        return {"ok": False, "error": "لا توجد ملفات PDF في المجلد المختار للختم",
+                "arabic_summary": {"message": "لا توجد ملفات PDF في المجلد المختار للختم", "folder": out_dir}}
+    done, failed = [], []
+    for f in pdfs:
+        out = os.path.join(out_dir, f.rsplit(".", 1)[0] + "_stamped.pdf")
+        r = stamp_pdf(os.path.join(folder, f), text=text, image=image, position=position, out=out)
+        (done if r.get("ok") else failed).append(out if r.get("ok") else {"file": f, "error": r.get("error")})
+    m = manifest(out_dir, done)
+    msg = m["arabic_summary"]["message"] if done else "فشل ختم جميع الملفات"
+    if failed:
+        msg += f" (تعذّر ختم {len(failed)} ملف)"
+    return {"ok": not failed and bool(done), "files": done, "failed": failed, "manifest": m,
+            "arabic_summary": {"message": msg, "folder": out_dir}}
