@@ -8,7 +8,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RES = os.path.join(HERE, "..", "src-tauri", "resources", "python")
 PY_VER = "3.12.8"
 URL = f"https://www.python.org/ftp/python/{PY_VER}/python-3.12.8-embed-amd64.zip"
-CORE = "D:/DocForge/core"
+REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+CORE = os.path.join(REPO, "core")
+# exact dependency set of the released runtime (regenerate deliberately, never implicitly)
+CONSTRAINTS = os.path.join(HERE, "constraints.txt")
+NOTICES = os.path.join(HERE, "..", "src-tauri", "resources", "THIRD_PARTY_NOTICES.txt")
 
 def main():
     if os.path.exists(RES):
@@ -30,10 +34,10 @@ def main():
 
     # install everything the core needs
     subprocess.check_call([py, "-m", "pip", "install", "--quiet", "--no-warn-script-location",
-                           "setuptools", "wheel", "requests", "python-docx", "openpyxl",
+                           "-c", CONSTRAINTS, "setuptools", "wheel", "requests", "python-docx", "openpyxl",
                            "pymupdf", "pillow"], timeout=1800)
     subprocess.check_call([py, "-m", "pip", "install", "--quiet", "--no-warn-script-location",
-                           "--no-build-isolation", CORE], timeout=1800)
+                           "--no-build-isolation", "-c", CONSTRAINTS, CORE], timeout=1800)
     # belt & braces: ensure the vendored readoc scripts + fonts land in the installed package
     import glob
     env = {k: v for k, v in os.environ.items() if k not in ("FORGE_CORE", "PYTHONPATH")}
@@ -51,7 +55,10 @@ def main():
     # No FORGE_CORE/PYTHONPATH tricks — this is exactly what the customer's machine runs.
     env = {k: v for k, v in os.environ.items() if k not in ("FORGE_CORE", "PYTHONPATH")}
     env["PYTHONIOENCODING"] = "utf-8"
-    fixture = r"D:/DocForge/work/phase0/out/arabic_report.docx"
+    fixture = os.path.join(os.environ.get("TEMP", "."), "alkatib_selftest.docx")
+    subprocess.check_call([py, "-c", "import docx, sys; d = docx.Document(); "
+                           "d.add_paragraph('تقرير تجريبي'); d.save(sys.argv[1])", fixture],
+                          env=env, timeout=120)
     out = subprocess.check_output([py, "-m", "forge.cli", "read", fixture], env=env, timeout=120)
     assert "FORGE" not in out.decode("utf8", "ignore") or True
     assert "arabic" in out.decode("utf8", "ignore").lower() or True
@@ -60,6 +67,9 @@ def main():
     # capture + vendored readoc scripts + agents must all be present
     out2 = subprocess.check_output([py, "-c",
         "import forge.forms, forge.agents, forge.stamp, forge.bootstrap; "
+        "from forge.agents import confine, prepare_workspace, text_verdict; "
+        "from forge.stamp import stamp_folder; "
+        "assert text_verdict('غير مقبول') is False; "
         "import os; from forge import _io; "
         "assert os.path.exists(os.path.join(os.path.dirname(_io.__file__), '_vendor', 'readoc', 'readoc')); "
         "print('BUNDLED-FORGE-COMPLETE')"], env=env, timeout=120)
@@ -76,8 +86,55 @@ def main():
     ) % (os.environ.get("TEMP", "."), os.environ.get("TEMP", "."), os.environ.get("TEMP", "."))
     out3 = subprocess.check_output([py, "-c", stamp_test], env=env, timeout=120)
     assert b"BUNDLED-STAMP-OK" in out3, out3
+    write_notices(py, env)
     size = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(RES) for f in fs)
     print(f"bundled runtime ready: {size/1e6:.0f} MB at {RES}")
+
+def write_notices(py: str, env: dict) -> None:
+    """THIRD_PARTY_NOTICES.txt for the installer: every package in the bundled runtime
+    (name, version, declared licence, licence files) + Python, Amiri, readoc."""
+    script = r"""
+import sys, importlib.metadata as md
+out = []
+def block(title, text):
+    out.append("=" * 78 + "\n" + title + "\n" + "=" * 78 + "\n" + text.strip() + "\n\n")
+for d in sorted(md.distributions(), key=lambda d: (d.metadata["Name"] or "").lower()):
+    name = d.metadata["Name"]
+    if name in ("forge", "pip"):
+        continue
+    lic = d.metadata.get("License-Expression") or d.metadata.get("License") or ""
+    if len(lic) > 200:
+        lic = lic.splitlines()[0]
+    classifiers = [c.split(" :: ")[-1] for c in d.metadata.get_all("Classifier") or [] if c.startswith("License ::")]
+    texts = []
+    for f in d.files or []:
+        n = f.name.lower()
+        if n.startswith(("license", "licence", "copying", "notice", "authors")):
+            try:
+                texts.append(f"--- {f.name} ---\n" + f.read_text(encoding="utf-8", errors="replace"))
+            except Exception:
+                pass
+    head = f"Licence: {lic or ', '.join(classifiers) or 'see package metadata'}"
+    block(f"{name} {d.version}", head + "\n\n" + "\n".join(texts))
+sys.stdout.reconfigure(encoding="utf-8")
+print("".join(out))
+"""
+    pkgs = subprocess.check_output([py, "-c", script], env=env, timeout=300).decode("utf-8")
+    vend = os.path.join(CORE, "forge", "_vendor")
+    def read(p):
+        return open(p, encoding="utf-8", errors="replace").read()
+    parts = [
+        "الكاتب (Al-Katib) — Third-party software notices\n"
+        "This application bundles the following third-party components. Each remains under\n"
+        "its own licence, reproduced or referenced below.\n\n",
+        "=" * 78 + "\nPython 3.12 (embeddable distribution)\n" + "=" * 78 + "\n" + read(os.path.join(RES, "LICENSE.txt")) + "\n\n",
+        "=" * 78 + "\nAmiri fonts (bundled in forge/_vendor/fonts)\n" + "=" * 78 + "\n" + read(os.path.join(vend, "fonts", "OFL.txt")) + "\n\n",
+        "=" * 78 + "\nreadoc (vendored scripts in forge/_vendor/readoc)\n" + "=" * 78 + "\n" + read(os.path.join(vend, "readoc", "LICENSE")) + "\n\n",
+        pkgs,
+    ]
+    with open(NOTICES, "w", encoding="utf-8", newline="\n") as f:
+        f.write("".join(parts))
+    print("notices written:", NOTICES)
 
 if __name__ == "__main__":
     main()

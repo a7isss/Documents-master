@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="320 30 800 330" role="img" aria-label="الكاتب — مصنع المستندات العربية">
+  <style>
+    @font-face { font-family: AmiriBrand; src: url('../core/forge/_vendor/fonts/Amiri-Bold.ttf'); }
+    .w { font-family: AmiriBrand, Amiri, "Traditional Arabic", serif; font-weight: 700; fill: #0b4d3c; }
+    .t { font-family: "Segoe UI", Tahoma, sans-serif; fill: #0f766e; }
+  </style>
+  <g transform="translate(830,40) scale(0.62)">
+    <rect x="102" y="62" width="308" height="390" rx="26" fill="#ffffff" stroke="#e4e4e2" stroke-width="5"/>
+    <g stroke-linecap="round" stroke-width="13">
+      <line x1="176" y1="148" x2="374" y2="148" stroke="#6aaaa2"/>
+      <line x1="176" y1="196" x2="374" y2="196" stroke="#a9d1cb"/>
+      <line x1="176" y1="246" x2="374" y2="246" stroke="#a9d1cb"/>
+      <line x1="272" y1="296" x2="374" y2="296" stroke="#a9d1cb"/>
+    </g>
+    <path d="M160 356 Q 251 314 342 356" fill="none" stroke="#0b4d3c" stroke-width="7" stroke-linecap="round"/>
+    <line x1="211" y1="378" x2="372" y2="100" stroke="#0b4d3c" stroke-width="22" stroke-linecap="round"/>
+    <path d="M362 78 L 400 64 L 389 103 Z" fill="#0b4d3c"/>
+    <circle cx="210" cy="380" r="14" fill="#0f766e"/>
+  </g>
+  <text class="w" x="800" y="235" font-size="170" text-anchor="start" direction="rtl">الكاتب</text>
+  <text class="t" x="800" y="318" font-size="44" text-anchor="start" direction="rtl">مصنع المستندات العربية</text>
+</svg>

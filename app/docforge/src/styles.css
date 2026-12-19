@@ -71,7 +71,8 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .line { font-size: 0.9rem; }
 .step { font-size: 0.85rem; color: var(--muted); }
 .path-line {
-  font-family: monospace; direction: ltr; text-align: left;
+  /* Consolas has no Arabic glyphs, so Arabic folder names fall back to Segoe UI and stay joined */
+  font-family: Consolas, "Segoe UI", Tahoma, sans-serif; direction: ltr; text-align: left;
   background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;
   padding: 10px 12px; border-radius: 10px; word-break: break-all; font-weight: 600;
 }

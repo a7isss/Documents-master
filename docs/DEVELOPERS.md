@@ -1,0 +1,45 @@
+# الكاتب (Al-Katib) — developer notes
+
+| Part | Path |
+|---|---|
+| Python core (`forge`: read / search / outline / patch / validate / manifest / bootstrap / stamp / agents) | `core/` |
+| Tauri 2 desktop app (Rust bridge + vanilla TS, RTL UI) | `app/docforge/` |
+| OpenCode skill | `.opencode/skills/forge/`, `app/skill/forge/` |
+| Gate tests | `work/phase*_gate.py` |
+| Social images + logo build | `marketing/build.py`, `brand/` |
+| Plan and decision record | `docs/PLAN.md` |
+
+## Build the installer
+
+```powershell
+python app\docforge\scripts\bundle_python.py   # bundled Python runtime, pinned by scripts\constraints.txt, + THIRD_PARTY_NOTICES
+cd app\docforge; npm ci; npm run tauri build   # -> src-tauri\target\release\bundle\nsis\
+```
+
+`bundle_python.py` installs the exact package set in `app/docforge/scripts/constraints.txt`
+and self-tests the installed core (read, agents imports, Arabic stamp). Regenerate the
+constraints file deliberately when upgrading dependencies.
+
+## Run the gates
+
+```powershell
+work\venv\Scripts\python.exe -I work\phase1_gate.py
+work\venv\Scripts\python.exe -I work\phase_agents_gate.py
+work\venv\Scripts\python.exe -I work\phase_forms_gate.py
+work\venv\Scripts\python.exe -I work\phase_stamp_gate.py
+```
+
+## Publish a release
+
+1. Bump the version in `app/docforge/src-tauri/tauri.conf.json`, `app/docforge/package.json`,
+   `app/docforge/src-tauri/Cargo.toml`, `core/pyproject.toml`, `core/forge/__init__.py`.
+2. Build the installer (above) and smoke-test it on a clean Windows machine without Python.
+3. Hash it: `Get-FileHash <installer> -Algorithm SHA256`.
+4. Create a GitHub release `vX.Y.Z`, attach the installer, and paste the release notes from
+   `docs/RELEASE-NOTES-X.Y.Z.md` plus the SHA-256.
+
+## Regenerate the social images
+
+```powershell
+work\venv\Scripts\python.exe marketing\build.py
+```

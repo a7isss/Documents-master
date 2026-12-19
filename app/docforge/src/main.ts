@@ -8,6 +8,8 @@ import { renderSamplePane } from "./samples-pane";
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLButtonElement | HTMLSelectElement;
 const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 let SETTINGS: Settings = structuredClone(DEFAULTS);
+const KIND_AR: Record<string, string> = { edit: "تحرير", create: "إنشاء", bootstrap: "تجهيز النمط", stamp: "ختم" };
+const kindLabel = (k: string) => KIND_AR[k] ?? k;
 
 const out = (msg: string, cls = "line") => {
   const el = document.createElement("div");
@@ -28,7 +30,8 @@ async function renderSessions() {
     const el = document.createElement("button");
     el.className = "session-item";
     const badge = s.ok ? "✅" : "⚠️";
-    el.innerHTML = `<span class="t">${badge} ${esc(s.task.slice(0, 40))}</span><span class="d">${esc(s.date)} · ${esc(s.kind)}</span>`;
+    const title = s.task === s.kind ? kindLabel(s.kind) : s.task;  // bootstrap sessions have no task text
+    el.innerHTML = `<span class="t">${badge} ${esc(title.slice(0, 40))}</span><span class="d">${esc(s.date)} · ${esc(kindLabel(s.kind))}</span>`;
     el.addEventListener("click", () => {
       out(`— ${s.date} —`);
       out(s.task);

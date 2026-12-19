@@ -8,3 +8,8 @@ app/docforge/dist/
 app/docforge/node_modules/
 work/phase_agents/
 work/phase_stamp/
+marketing/.edge/
+marketing/src/
+core/build/
+core/*.egg-info/
+work/phase_skills/
