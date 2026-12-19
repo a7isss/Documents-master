@@ -72,6 +72,13 @@ def main():
         "assert text_verdict('غير مقبول') is False; "
         "import os; from forge import _io; "
         "assert os.path.exists(os.path.join(os.path.dirname(_io.__file__), '_vendor', 'readoc', 'readoc')); "
+        "from forge import skills, rtl, providers; from forge.hijri import convert; "
+        "assert len(skills.registry()['skills']) == 8 and skills.read('arabic-rtl-fixer')['ok']; "
+        "assert all(skills.read(s['name'], r)['ok'] for s in skills.registry()['skills'] for r in s['references']); "
+        "rtl._mod('docx'); rtl._mod('pptx'); "
+        "assert convert('2026-12-19')['hijri'] == '1448-07-10'; "
+        "assert providers.rank([{'id': 'whisper-large-v3'}, {'id': 'llama-3.3-70b-versatile'}], [])[0] == 'llama-3.3-70b-versatile'; "
+        "from forge.agents import now_context; assert 'هـ' in now_context(); "
         "print('BUNDLED-FORGE-COMPLETE')"], env=env, timeout=120)
     assert b"BUNDLED-FORGE-COMPLETE" in out2, out2
     # stamp self-test: the customer-visible Arabic feature must work in the bundle
