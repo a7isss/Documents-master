@@ -66,7 +66,7 @@ def match(role: str, task: str, formats: set[str]) -> list[tuple[dict, str]]:
     return [(s, why) for _, s, why in hits[: registry()["budget"]["max_auto"]]]
 
 
-def prompt_block(role: str, task: str, workdir: str) -> tuple[str, list[dict]]:
+def prompt_block(role: str, task: str, workdir: str, role_tools: list[str] | None = None) -> tuple[str, list[dict]]:
     """The skills section appended to a role's system prompt, plus what was auto-loaded."""
     skills = for_role(role)
     if not skills:
@@ -79,8 +79,12 @@ def prompt_block(role: str, task: str, workdir: str) -> tuple[str, list[dict]]:
         lines += ["", "## مهارات مفعّلة لهذه المهمة — التزم بها"]
         for s, why in loaded:
             lines.append(f"### {s['name']} ({why})\n{s['contract'][:cap]}")
-            if s.get("tools"):
-                lines.append("الأدوات: " + "، ".join(s["tools"]))
+            tools = [t for t in s.get("tools", []) if role_tools is None or t in role_tools]
+            missing = [t for t in s.get("tools", []) if role_tools is not None and t not in role_tools]
+            if tools:
+                lines.append("الأدوات: " + "، ".join(tools))
+            if missing:
+                lines.append("غير متاح لك: " + "، ".join(missing) + " — لا تستدعِها؛ اطلبها من الكاتب.")
     return "\n".join(lines), [{"name": s["name"], "why": why} for s, why in loaded]
 
 

@@ -144,6 +144,12 @@ def patch(path: str, edits: list[dict], mode: str = "auto", out: str | None = No
         return patch_oxml(path, edits, out)
     if mode == "text":
         return patch_text(path, edits, out)
+    # models often write the address-mode field names for a plain text replacement
+    edits = [({**{k: v for k, v in e.items() if k not in ("old_text", "new_text", "action")},
+               "old_string": e["old_text"], "new_string": e.get("new_text", e.get("new_string", ""))}
+              if isinstance(e, dict) and "old_text" in e and "old_string" not in e
+              and not any(k in e for k in ("para", "table", "slide", "cell", "row", "col", "shape_id", "sheet", "start_contains"))
+              else e) for e in (edits or [])]
     # auto: edits with para/table/slide addresses go to edit2docs; old_string ones to editdoc
     if edits and all(any(k in e for k in ("para", "table", "slide", "cell", "row", "col", "shape_id", "sheet")) for e in edits):
         return patch_oxml(path, edits, out)

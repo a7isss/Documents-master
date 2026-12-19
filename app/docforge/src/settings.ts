@@ -46,7 +46,8 @@ export async function load(): Promise<Settings> {
     if (!raw) return structuredClone(DEFAULTS);
     const s: Settings = { ...structuredClone(DEFAULTS), ...JSON.parse(raw) };
     // migrate 0.1.x providers (no catalog id): keep key and model, attach the matching catalog entry
-    s.providers.forEach(p => { if (!p.id) { p.id = guessId(p.baseUrl); if (p.apiKey && p.model) p.verified = true; } });
+    // (models from 0.1.x may be retired, e.g. Groq llama-3.3-70b — leave unverified so the app re-checks)
+    s.providers.forEach(p => { if (!p.id) { p.id = guessId(p.baseUrl); p.verified = false; } });
     if (!s.providers.length) s.providers = structuredClone(DEFAULTS.providers);
     if (!s.providers.some(p => p.active)) s.providers[0].active = true;
     return s;

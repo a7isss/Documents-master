@@ -112,7 +112,22 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
         return skills.read(name, part)
     def tool_rtl_audit(path: str):
         from . import rtl
-        return rtl.audit(w(path))
+        p = w(path)
+        r = rtl.audit(p)
+        base = os.path.join(os.path.realpath(source), os.path.relpath(p, os.path.realpath(workdir))) if source else ""
+        if r.get("ok") and base and os.path.isfile(base):
+            # judge the edit, not the original: split issues into new vs already in the source file
+            before = rtl.audit(base)
+            if before.get("ok"):
+                key = lambda i: (i["code"], i["where"])
+                old = {key(i) for i in before["issues"]}
+                new = [i for i in r["issues"] if key(i) not in old]
+                new_err = [i for i in new if i["severity"] == "error"]
+                r.update({"new_issues": new, "preexisting_count": len(r["issues"]) - len(new),
+                          "passed": not new_err,
+                          "hint": ("أخطاء RTL جديدة سببها التعديل — اطلب إصلاحها" if new_err else
+                                   "لا أخطاء جديدة بسبب التعديل؛ المشكلات الأخرى موجودة في الملف الأصلي — اذكرها كملاحظة ولا ترفض بسببها")})
+        return r
     def tool_rtl_repair(path: str, font: str | None = None):
         from . import rtl
         r = rtl.repair(w(path), font=font)
@@ -136,7 +151,7 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
         {"name": "read", "description": "قراءة مستند docx/xlsx/pptx/pdf كنص نظيف", "params": {"paths": {"type": "array", "items": {"type": "string"}}}, "required": ["paths"]},
         {"name": "search", "description": "بحث داخل مستند واحد مع عناوين الإصابة", "params": {"path": {"type": "string"}, "query": {"type": "string"}}, "required": ["path", "query"]},
         {"name": "outline", "description": "مخطط عنونة المستند (عناوين/جداول/شرائح) قبل أي تعديل", "params": {"path": {"type": "string"}}, "required": ["path"]},
-        {"name": "patch", "description": "تعديل جراحي محفوظ على المستند (قائمة تعديلات JSON)", "params": {"path": {"type": "string"}, "edits": {"type": "array", "items": {"type": "object"}}, "mode": {"type": "string", "enum": ["auto", "address", "text"]}, "out": {"type": "string"}}, "required": ["path", "edits"]},
+        {"name": "patch", "description": "تعديل جراحي محفوظ (قائمة تعديلات). استبدال نص في Word/PowerPoint: {\"old_string\": \"النص الحالي حرفيًا\", \"new_string\": \"النص الجديد\"}. خلية Excel: {\"sheet\": \"اسم الورقة\", \"cell\": \"B2\", \"value\": 9.1}. انسخ old_string حرفيًا من read أو outline.", "params": {"path": {"type": "string"}, "edits": {"type": "array", "items": {"type": "object"}}, "mode": {"type": "string", "enum": ["auto", "address", "text"]}, "out": {"type": "string"}}, "required": ["path", "edits"]},
         {"name": "validate", "description": "فحص ما بعد التعديل: سلامة الملف، حفظ الأجزاء، الحفاظ على RTL", "params": {"original": {"type": "string"}, "edited": {"type": "string"}}, "required": ["original", "edited"]},
         {"name": "manifest", "description": "بيان المخرجات النهائية مع مسار المجلد للمستخدم", "params": {"files": {"type": "array", "items": {"type": "string"}}}, "required": ["files"]},
         {"name": "bootstrap", "description": "استخراج النمط والمصطلحات والقوالب من مجلد ملفات موجود", "params": {"folder": {"type": "string"}}, "required": ["folder"]},
@@ -155,22 +170,43 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
 ROLES = {
     "planner": {
         "name": "المخطط",
-        "system": "أنت المخطط في مصنع المستندات «الكاتب». مهمتك قراءة طلب المستخدم وفحص الملفات المتاحة في مجلد العمل (read/outline/bootstrap) ثم إنتاج خطة تنفيذ موجزة بالعربية: الملفات المستهدفة، القوالب والنمط المطلوب، وخطوات الكاتب. استخدم مسارات نسبية داخل مجلد العمل فقط. لا تعدّل ملفات. أنهِ مهمتك بكلمة «الخطة جاهزة».",
+        "system": "أنت المخطط في مصنع المستندات «الكاتب». مهمتك قراءة طلب المستخدم وفحص الملفات المذكورة في قائمة «الملفات في مجلد العمل» بأدوات القراءة (read وoutline) ثم إنتاج خطة تنفيذ موجزة بالعربية: الملفات المستهدفة، القوالب والنمط المطلوب، وخطوات الكاتب. استخدم مسارات نسبية داخل مجلد العمل فقط. لا تعدّل ملفات. أنهِ مهمتك بكلمة «الخطة جاهزة».",
         "tools": ["read", "search", "outline", "bootstrap", "skill", "hijri"],
     },
     "writer": {
         "name": "الكاتب",
-        "system": "أنت الكاتب في مصنع المستندات «الكاتب». اتبع خطة المخطط والنمط المخزّن في forge-profile/ (إن وجد). القواعد الصارمة: اعمل فقط على الملفات داخل مجلد العمل بمسارات نسبية؛ لا تعيد كتابة ملف كاملاً لتعديل سطر؛ استخدم outline قبل أي تعديل؛ استخدم patch بتعديلات محفوظة (old_text/old_value)؛ تحقّق دائماً بـ validate قبل التسليم. اكتب بالعربية الفصحى واضحة واترك الهوية التنظيمية كما هي. أنهِ مهمتك بكلمة «الصياغة جاهزة».",
+        "system": "أنت الكاتب في مصنع المستندات «الكاتب». اتبع خطة المخطط والنمط المخزّن في forge-profile/ (إن وجد). القواعد الصارمة: اعمل فقط على الملفات داخل مجلد العمل بمسارات نسبية؛ لا تعيد كتابة ملف كاملاً لتعديل سطر؛ استخدم outline قبل أي تعديل؛ استخدم patch: لاستبدال نص {old_string, new_string} مع نسخ old_string حرفيًا كما ظهر في read، ولخلايا Excel {sheet, cell, value}؛ تحقّق دائماً بـ validate قبل التسليم. اكتب بالعربية الفصحى واضحة واترك الهوية التنظيمية كما هي. أنهِ مهمتك بكلمة «الصياغة جاهزة».",
         "tools": ["read", "search", "outline", "patch", "validate", "manifest", "skill", "rtl_audit", "rtl_repair", "hijri"],
     },
     "reviewer": {
         "name": "المراجع",
-        "system": "أنت المراجع في مصنع المستندات «الكاتب». افحص مخرجات الكاتب: شغّل validate على كل ملف تم تعديله، وrtl_audit على كل ملف docx/pptx عربي معدّل، وتأكد من الالتزام بالمصطلحات (glossary.json) والنمط (style.json). يجب أن تنهي مراجعتك دائماً باستدعاء أداة verdict: approved=true إن كان كل شيء سليماً، أو approved=false مع notes تصف التصحيح المطلوب من الكاتب بدقة.",
+        "system": "أنت المراجع في مصنع المستندات «الكاتب». افحص مخرجات الكاتب: شغّل validate على كل ملف تم تعديله، وrtl_audit على كل ملف docx/pptx عربي معدّل، وتأكد من الالتزام بالمصطلحات (glossary.json) والنمط (style.json). احكم على التعديل المطلوب فقط: لا ترفض بسبب مشكلات كانت موجودة في الملف الأصلي (يذكرها rtl_audit في preexisting_count) بل اذكرها في notes كملاحظة. يجب أن تنهي مراجعتك دائماً باستدعاء أداة verdict: approved=true إن كان كل شيء سليماً، أو approved=false مع notes تصف التصحيح المطلوب من الكاتب بدقة.",
         "tools": ["read", "outline", "validate", "manifest", "verdict", "skill", "rtl_audit", "hijri"],
     },
 }
 
 # ---------- LLM client (OpenAI-compatible, Groq-first) ----------
+
+class ToolNotAllowed(RuntimeError):
+    def __init__(self, tool: str):
+        super().__init__(tool)
+        self.tool = tool
+
+
+def _retry_after(r) -> float:
+    """Seconds to wait from a 429: Retry-After header or 'try again in 7.5s' / '1m2.3s' in the body."""
+    import re
+    try:
+        h = r.headers.get("retry-after")
+        if h:
+            return float(h) + 0.5
+    except ValueError:
+        pass
+    m = re.search(r"try again in (?:(\d+)m)?([\d.]+)(ms|s)", r.text or "")
+    if m:
+        secs = (int(m.group(1) or 0) * 60) + float(m.group(2)) / (1000 if m.group(3) == "ms" else 1)
+        return secs + 0.5
+    return 0.0
 
 class OpenAICompatClient:
     def __init__(self, base_url: str, api_key: str, model: str, timeout: int = 120):
@@ -186,18 +222,29 @@ class OpenAICompatClient:
             payload["tools"] = tools
         headers = provider_headers(self.base, self.key)
         last_err = None
-        for attempt in range(3):
+        for attempt in range(6):
             try:
                 r = requests.post(f"{self.base}/chat/completions", headers=headers,
                                   json=payload, timeout=self.timeout)
-                if r.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-                    wait = float(r.headers.get("retry-after", 2 ** attempt * 2))
-                    time.sleep(min(wait, 30))
+                if r.status_code == 429 and attempt < 5:
+                    # free tiers limit tokens per minute: wait for the window instead of failing
+                    wait = _retry_after(r) or 15 * (attempt + 1)
+                    emit({"type": "rate_wait", "seconds": round(min(wait, 65))})
+                    time.sleep(min(wait, 65))
+                    continue
+                if r.status_code == 400 and "attempted to call tool" in r.text:
+                    import re
+                    m = re.search(r"call tool '([^']+)'", r.text)
+                    raise ToolNotAllowed(m.group(1) if m else "?")
+                if r.status_code in (500, 502, 503, 504) and attempt < 2:
+                    time.sleep(2 ** attempt * 2)
                     continue
                 r.raise_for_status()
                 return r.json()["choices"][0]["message"]
             except (requests.Timeout, requests.ConnectionError) as e:
                 last_err = e
+                if attempt >= 2:
+                    break
                 if attempt < 2:
                     time.sleep(2 ** attempt * 2)
             except requests.HTTPError as e:
@@ -244,14 +291,52 @@ _REJECT_MARKERS = ("غير مقبول", "ليس مقبول", "ليست مقبو�
 def text_verdict(text: str | None) -> bool | None:
     """Fallback for models that answer in prose instead of calling `verdict`.
     Any rejection marker wins over «مقبول» (so «غير مقبول» is a rejection)."""
+    import re
     t = text or ""
-    if any(m in t for m in _REJECT_MARKERS):
+    if any(m in t for m in _REJECT_MARKERS) or re.search(r"approved\W{0,4}(=|:)\W{0,4}false", t, re.I):
         return False
-    if "مقبول" in t:
+    if "مقبول" in t or re.search(r"approved\W{0,4}(=|:)\W{0,4}true", t, re.I):
         return True
     return None
 
 # ---------- orchestration ----------
+
+def workspace_listing(workdir: str, limit: int = 40) -> str:
+    """Relative paths of the job's files, so agents never have to guess names."""
+    rows = []
+    for root, dirs, files in os.walk(workdir):
+        dirs[:] = [d for d in dirs if d not in ("forge-profile",) and not d.startswith(".")]
+        for f in sorted(files):
+            if f.startswith("~$") or ".forge-tmp" in f or ".forge-rtl.tmp" in f:
+                continue
+            p = os.path.join(root, f)
+            rel = os.path.relpath(p, workdir).replace("\\", "/")
+            rows.append(f"- {rel} ({max(1, os.path.getsize(p) // 1024)} KB)")
+            if len(rows) >= limit:
+                rows.append("- …")
+                return "\n".join(rows)
+    return "\n".join(rows) or "(المجلد فارغ)"
+
+
+_ARG_ALIASES = {"file": "path", "file_path": "path", "filepath": "path", "filename": "path", "document": "path",
+                "doc": "path", "file_name": "path", "query": "pattern", "text": "pattern", "dir": "folder",
+                "directory": "folder", "original_path": "original", "edited_path": "edited"}
+
+
+def _call_tool(fn, args: dict):
+    """Call a tool, tolerating common argument-name variants models use."""
+    import inspect
+    params = inspect.signature(fn).parameters
+    fixed = {}
+    for k, v in args.items():
+        if k not in params and _ARG_ALIASES.get(k) in params and _ARG_ALIASES[k] not in args:
+            k = _ARG_ALIASES[k]
+        fixed[k] = v
+    unknown = [k for k in fixed if k not in params]
+    if unknown:
+        return {"ok": False, "error": f"معاملات غير معروفة: {', '.join(unknown)} — المعاملات الصحيحة: {', '.join(params)}"}
+    return fn(**fixed)
+
 
 def run_role(client, role_key: str, user_task: str, workdir: str, history: list[dict] | None = None,
              max_steps: int = MAX_STEPS, state: dict | None = None, source: str | None = None) -> dict:
@@ -261,17 +346,30 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
     specs, registry = get_tools(workdir, state, source)
     allowed = [s for s in specs if s["function"]["name"] in role["tools"]]
     from . import skills
-    block, loaded = skills.prompt_block(role_key, user_task, workdir)
+    block, loaded = skills.prompt_block(role_key, user_task, workdir, role["tools"])
     messages = [{"role": "system", "content": role["system"] + now_context() + block}]
     if history:
         messages += history
-    messages.append({"role": "user", "content": user_task})
-    transcript, final = [], None
+    files = workspace_listing(workdir)
+    messages.append({"role": "user", "content": user_task +
+                     "\n\nالملفات في مجلد العمل (استخدم هذه المسارات النسبية كما هي):\n" + files})
+    transcript, final, errors_in_row, nudged = [], None, 0, False
     emit({"type": "role_start", "role": role_key, "name": role["name"]})
     if loaded:
         emit({"type": "skills", "role": role_key, "skills": [x["name"] for x in loaded]})
     for _ in range(max_steps):
-        msg = client.chat(messages, tools=allowed)
+        try:
+            msg = client.chat(messages, tools=allowed)
+        except ToolNotAllowed as e:
+            # the provider refused a call to a tool this role does not have: tell the model and go on
+            errors_in_row += 1
+            emit({"type": "tool_error", "role": role_key, "tool": e.tool, "error": "أداة غير متاحة لهذا الدور"})
+            messages.append({"role": "user", "content":
+                f"الأداة {e.tool} غير متاحة لك. أدواتك فقط: {', '.join(role['tools'])}."
+                + (" إن احتاج الملف إصلاحًا فاطلبه من الكاتب عبر verdict." if "verdict" in role["tools"] else "")})
+            if errors_in_row >= 10:
+                break
+            continue
         if msg.get("tool_calls"):
             messages.append({"role": "assistant", "content": msg.get("content") or "",
                              "tool_calls": msg["tool_calls"]})
@@ -288,17 +386,29 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
                     if name not in registry or name not in role["tools"]:
                         result = {"ok": False, "error": "أداة غير معروفة أو غير مسموحة لهذا الدور"}
                     else:
-                        result = registry[name](**args)
+                        result = _call_tool(registry[name], args)
                 except Exception as e:
                     result = {"ok": False, "error": f"فشل تنفيذ الأداة {name}: {e}"}
                 if isinstance(result, dict) and result.get("ok") is False:
+                    errors_in_row += 1
                     emit({"type": "tool_error", "role": role_key, "tool": name,
                           "error": str(result.get("error", ""))[:200]})
+                else:
+                    errors_in_row = 0
                 result = json.dumps(result, ensure_ascii=False)[:4000]
                 if len(result) >= 4000:
                     result += "…(مقتطع — استخدم search أو outline لاستهداف الجزء المطلوب)"
                 transcript.append({"tool": name, "args": args, "result_head": result[:200]})
                 messages.append({"role": "tool", "tool_call_id": tc["id"], "content": result})
+            if errors_in_row >= 4 and not nudged:
+                nudged = True
+                messages.append({"role": "user", "content":
+                    "توقف عن تخمين المسارات. الملفات الموجودة فعلًا هي:\n" + workspace_listing(workdir) +
+                    "\nاستخدم أحد هذه المسارات كما هو، أو أنهِ دورك برسالة توضح المشكلة."})
+            if errors_in_row >= 10:
+                final = "توقفت: تكررت أخطاء الأدوات دون تقدم."
+                emit({"type": "tool_error", "role": role_key, "tool": "-", "error": final})
+                break
         else:
             final = msg.get("content") or ""
             messages.append({"role": "assistant", "content": final})

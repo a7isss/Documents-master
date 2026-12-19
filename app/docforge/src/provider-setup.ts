@@ -23,6 +23,29 @@ function activate(s: Settings, e: Provider) {
   s.providers.forEach(p => { p.active = p === e; });
 }
 
+/** Re-check the active provider in the background when it has a key but was never verified
+ *  (e.g. settings migrated from 0.1.x with a model the provider has since retired). */
+export async function ensureVerified(): Promise<{ ok: boolean; error?: string }> {
+  const s = await load();
+  const e = s.providers.find(p => p.active);
+  if (!e || e.verified) return { ok: true };
+  const def = providerDef(e.id);
+  if (def.needsKey && !e.apiKey.trim()) return { ok: true };
+  try {
+    const r = await invoke<CheckResult>("check_provider", {
+      baseUrl: e.baseUrl || def.baseUrl, apiKey: e.apiKey.trim(), prefer: def.prefer, current: e.modelManual ? e.model : "",
+    });
+    if (r.ok && r.model) {
+      e.model = r.model; e.models = (r.models ?? []).slice(0, 60); e.verified = true;
+      await save(s);
+      return { ok: true };
+    }
+    return { ok: false, error: r.error };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  }
+}
+
 export async function renderProviderSetup(host: HTMLElement, onReady?: () => void) {
   const s = await load();
   let e = s.providers.find(p => p.active) ?? entryFor(s, PROVIDERS[0]);

@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { load, save, addSession, hasKey, Settings, DEFAULTS, activeProvider, providerReady } from "./settings";
-import { renderProviderSetup } from "./provider-setup";
+import { renderProviderSetup, ensureVerified } from "./provider-setup";
 import { renderSettings } from "./settings-ui";
 import { renderSamplePane } from "./samples-pane";
 
@@ -46,6 +46,7 @@ async function renderSessions() {
 
 async function firstRunCheck(): Promise<Settings> {
   SETTINGS = await load();
+  ensureVerified();  // silent background re-check after upgrades
   if (!SETTINGS.onboarded && !hasKey(SETTINGS)) {
     $("onboard").hidden = false;
     await renderProviderSetup($("onboard-provider"), () => { $("onboard-key").hidden = false; });
@@ -93,6 +94,12 @@ async function runJob() {
   if (!input || !output) { out("الرجاء اختيار مجلد الملفات ومجلد الحفظ."); return; }
 
   SETTINGS = await load();
+  if (task !== "bootstrap" && !activeProvider(SETTINGS).verified && activeProvider(SETTINGS).apiKey.trim()) {
+    out("نتحقق من المفتاح ونختار الموديل المناسب…", "step");
+    const v = await ensureVerified();
+    if (!v.ok) { out("تعذّر التحقق من المزود: " + (v.error ?? "") + " — افتح «الإعدادات» واضغط «تحقق وابدأ»."); return; }
+    SETTINGS = await load();
+  }
   const prov = activeProvider(SETTINGS);
   if (task !== "bootstrap" && !providerReady(prov)) {
     out("لم يُضبط مزود الذكاء الاصطناعي بعد — افتح «الإعدادات»، اختر المزود، والصق المفتاح."); return;
@@ -133,7 +140,7 @@ async function runJob() {
 
 type ProgressEvent = { type: string; role?: string; name?: string; tool?: string; target?: string;
   error?: string; approved?: boolean | null; round?: number; copied?: number; kept?: number; finished?: boolean;
-  skills?: string[] };
+  skills?: string[]; seconds?: number };
 
 const ROLE_ICON: Record<string, string> = { planner: "🧠", writer: "🛠️", reviewer: "🔍" };
 const ROLE_NAME: Record<string, string> = { planner: "المخطط", writer: "الكاتب", reviewer: "المراجع" };
@@ -149,6 +156,7 @@ function describeProgress(e: ProgressEvent): string | null {
   switch (e.type) {
     case "workspace": return `📂 نُسخت ${e.copied ?? 0} ملفات إلى مجلد الحفظ — لن تُعدَّل ملفاتك الأصلية.`;
     case "skills": return `   📚 ${who} فعّل المهارات: ${(e.skills ?? []).join("، ")}`;
+    case "rate_wait": return `   ⏳ وصلنا حد الاستخدام المجاني بالدقيقة — ننتظر ${e.seconds ?? ""} ثانية ثم نكمل تلقائيًا…`;
     case "role_start": return `${ROLE_ICON[e.role ?? ""] ?? "•"} ${who} بدأ العمل…`;
     case "tool": return `   ${who} ${TOOL_VERB[e.tool ?? ""] ?? e.tool} ${baseName(e.target)}`.trimEnd();
     case "tool_error": return `   ⚠️ ${who}: ${e.error ?? "فشلت الأداة"}`;

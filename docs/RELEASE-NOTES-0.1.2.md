@@ -10,10 +10,11 @@
 - **مهارات عربية مدمجة للوكلاء:** 8 مهارات تُفعَّل تلقائيًا حسب المهمة ونوع الملفات: سلامة العربية واتجاه RTL في Word وPowerPoint، وقواعد مستندات Word العربية، والكتابة العربية الفصيحة، وExcel العربي، والتواريخ الهجرية، ومراجعة الأرقام والتواريخ، ومراجعة الترجمة.
 - **أدوات جديدة للوكلاء:** فحص اتجاه النص العربي وإصلاحه في docx/pptx (مع فحص سلامة قبل الحفظ)، وتحويل التاريخ بين الهجري (أم القرى) والميلادي دون إنترنت.
 - **الوكلاء يعرفون التاريخ والوقت الحاليين** (ميلادي وهجري، مع اليوم والساعة) من ساعة جهازك.
+- **وكلاء أكثر موثوقية (بعد اختبار حقيقي على Groq):** يعرف الوكلاء أسماء الملفات من البداية بدل تخمينها، ويتعاملون مع حد الاستخدام المجاني بالانتظار ثم المتابعة تلقائيًا (مع رسالة «ننتظر … ثانية»)، والمراجع يحكم على تعديلك أنت لا على مشكلات كانت في الملف الأصلي.
 
 ## الترقية من 0.1.1
 
-ثبّت 0.1.2 فوق الإصدار السابق مباشرة؛ مفتاحك ومزودك محفوظان وينتقلان تلقائيًا إلى الشاشة الجديدة. يُنصح بالضغط على «تحقق وابدأ» مرة واحدة ليُختار أحدث موديل.
+ثبّت 0.1.2 فوق الإصدار السابق مباشرة؛ مفتاحك ومزودك محفوظان. عند التشغيل يتحقق التطبيق من المفتاح تلقائيًا ويختار موديلًا متاحًا — وهذا ضروري لأن Groq أوقفت الموديل الافتراضي السابق (llama-3.3-70b-versatile).
 
 ## حدود معروفة
 
@@ -32,4 +33,6 @@
 - Provider errors are explained in Arabic (wrong key, quota, network, wrong URL/model).
 - 8 bundled Arabic Agent Skills, auto-loaded by trigger words and file types; new agent tools `skill`, `rtl_audit`, `rtl_repair`, `hijri`.
 - Agents receive the current date (Gregorian + Hijri), weekday, local time and UTC offset.
+- Live-tested on Groq: agents get the workspace file list up front, tolerate common argument-name variants, stop after repeated tool errors, wait out per-minute rate limits (Retry-After) instead of failing, recover when a provider rejects a call to a tool outside the role, and the reviewer's RTL audit separates new issues from ones already in the original.
+- Upgrades re-check the saved key and pick an available model automatically (Groq retired llama-3.3-70b-versatile, the 0.1.1 default).
 - Known limits: "create new document" disabled; installer unsigned; no auto-update.

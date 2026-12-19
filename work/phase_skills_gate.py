@@ -64,6 +64,7 @@ specs, reg_tools = get_tools(out, {"changed": []}, f'{work}/src')
 check("12 tools exposed", len(specs) == 12)
 a = reg_tools["rtl_audit"]("تقرير.docx")
 check("rtl_audit finds errors in fixture", a["ok"] and a["counts"]["error"] > 0)
+check("rtl_audit judges the edit: unchanged copy has no new issues", a["passed"] and a["new_issues"] == [] and a["preexisting_count"] == len(a["issues"]))
 rr = reg_tools["rtl_repair"]("تقرير.docx")
 check("rtl_repair fixes docx in workspace", rr["ok"] and rr["changed"] and rr["after"]["error"] == 0)
 with zipfile.ZipFile(f'{out}/تقرير.docx') as z:

@@ -14,7 +14,7 @@ that keeps an Arabic workbook correct around those edits.
    `<sheetView rightToLeft="1">` in `xl/worksheets/sheetN.xml`. Never reverse strings, pad with
    spaces, or insert RLM/LRM marks to fake direction. If an Arabic sheet lacks it, report it.
 2. **Change values, never structure.** Edit the target cell only (`sheet` + `cell`, e.g. `Sheet1!C4`,
-   with `old_value`). Do not rewrite rows, re-sort, insert columns, or retype neighbouring cells.
+   via `{"sheet", "cell", "value"}`). Do not rewrite rows, re-sort, insert columns, or retype neighbouring cells.
 3. **Never overwrite a formula with a value.** If `outline`/`read` shows a formula in the cell
    (`=SUM(...)`), edit its inputs instead, or tell the user the cell is calculated.
 4. **Numbers stay numbers.** Write `9.1%` as a percentage the same way the column already stores

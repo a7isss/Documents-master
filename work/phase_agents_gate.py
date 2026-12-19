@@ -66,6 +66,8 @@ checks.append(("tool descriptions are Arabic", all(re.search(r"[\u0600-\u06FF]",
 # --- bug 1: «غير مقبول» must be a rejection ---
 from forge.agents import text_verdict, confine, prepare_workspace
 checks.append(("text verdict: «غير مقبول» rejects", text_verdict("التعديل غير مقبول.") is False))
+checks.append(("text verdict: English 'approved = false' rejects", text_verdict("**Verdict:** approved = false") is False))
+checks.append(("text verdict: 'approved: true' accepts", text_verdict("approved: true") is True))
 checks.append(("text verdict: «مقبول» accepts", text_verdict("مقبول.") is True))
 checks.append(("text verdict: silence is undecided", text_verdict("انتهيت.") is None))
 
