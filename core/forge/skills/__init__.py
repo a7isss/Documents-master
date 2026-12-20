@@ -67,21 +67,34 @@ def _load_user_skills() -> list[dict]:
     return items
 
 
-def _skills(disabled: set[str] | list[str] | None = None) -> list[dict]:
-    off = set(disabled or ())
+def _is_enabled(item: dict, overrides: set[str] | list[str] | None) -> bool:
+    """Resolve effective enabled state from JSON `default_enabled` + user overrides.
+    In `overrides`: 'name' forces OFF, '+name' forces ON."""
+    ov = set(overrides or ())
+    name = item["name"]
+    if f"+{name}" in ov:
+        return True
+    if name in ov:
+        return False
+    return bool(item.get("default_enabled", True))
+
+
+def _skills(disabled: set[str] | list[str] | None = None, *, include_disabled: bool = False) -> list[dict]:
     out = []
     seen = set()
     for s in registry()["skills"]:
         item = dict(s)
         item["builtin"] = True
+        item.setdefault("default_enabled", True)
         item["_dir"] = os.path.join(HERE, item["name"])
         seen.add(item["name"])
-        if item["name"] not in off:
+        if include_disabled or _is_enabled(item, disabled):
             out.append(item)
     for item in _load_user_skills():
         if item["name"] in seen:
             continue
-        if item["name"] not in off:
+        item.setdefault("default_enabled", True)
+        if include_disabled or _is_enabled(item, disabled):
             out.append(item)
     return out
 
@@ -195,8 +208,9 @@ def listing() -> list[dict]:
             "tools": s.get("tools", []),
             "source": s.get("source", {}),
             "builtin": bool(s.get("builtin", True)),
+            "default_enabled": bool(s.get("default_enabled", True)),
         }
-        for s in _skills()
+        for s in _skills(include_disabled=True)
     ]
 
 
@@ -380,7 +394,7 @@ def search_online(query: str, limit: int = 15) -> dict:
         )
         r.raise_for_status()
         data = r.json()
-        installed = {s["name"] for s in _skills()}
+        installed = {s["name"] for s in _skills(include_disabled=True)}
         results = []
         for item in data.get("skills", []):
             sid = item.get("skillId") or item.get("name") or ""

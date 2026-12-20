@@ -26,7 +26,7 @@ export type Settings = {
   providers: Provider[];
   folders: { input: string; output: string; templates: string };
   defaults: { language: "ar" | "en"; outputFormat: "docx" | "pdf" | "xlsx" | "pptx"; autoValidate: boolean };
-  skills: { disabled: string[] };
+  skills: { disabled: string[]; enabled?: string[] };
   sessions: Session[];
 };
 
@@ -37,7 +37,7 @@ export const DEFAULTS: Settings = {
   ],
   folders: { input: "", output: "", templates: "" },
   defaults: { language: "ar", outputFormat: "docx", autoValidate: true },
-  skills: { disabled: [] },
+  skills: { disabled: [], enabled: [] },
   sessions: [],
 };
 
@@ -53,7 +53,8 @@ export async function load(): Promise<Settings> {
     s.providers.forEach(p => { if (!p.id) { p.id = guessId(p.baseUrl); p.verified = false; } });
     if (!s.providers.length) s.providers = structuredClone(DEFAULTS.providers);
     if (!s.providers.some(p => p.active)) s.providers[0].active = true;
-    if (!s.skills || !Array.isArray(s.skills.disabled)) s.skills = { disabled: [] };
+    if (!s.skills || !Array.isArray(s.skills.disabled)) s.skills = { disabled: [], enabled: [] };
+    if (!Array.isArray(s.skills.enabled)) s.skills.enabled = [];
     return s;
   } catch {
     return structuredClone(DEFAULTS);
@@ -84,4 +85,11 @@ export function providerReady(p: Provider | undefined): boolean {
 
 export function hasKey(s: Settings): boolean {
   return providerReady(activeProvider(s));
+}
+
+/** Encode user skill overrides for the Python core ('name' = force off, '+name' = force on). */
+export function skillOverrides(s: Settings): string[] {
+  const dis = s.skills?.disabled ?? [];
+  const ena = (s.skills?.enabled ?? []).map(n => `+${n}`);
+  return [...dis, ...ena];
 }

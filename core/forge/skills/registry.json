@@ -49,7 +49,8 @@
         "repo": "ibadwi/arabic-rtl-fixer-ai-skill",
         "commit": "015b98f5434580ae439db5c30f1864b64085c872",
         "license": "MIT"
-      }
+      },
+      "default_enabled": true
     },
     {
       "name": "arabic-rtl-docs",
@@ -90,7 +91,8 @@
         "repo": "muhmoosa/claude-arabic-docs",
         "commit": "ff04eb56db89710c8b1b5e43543760a64884ec9e",
         "license": "MIT"
-      }
+      },
+      "default_enabled": true
     },
     {
       "name": "arabic-word-production",
@@ -129,7 +131,8 @@
         "repo": "Bannovich/arabic-word-production",
         "commit": "ce239c034c386deb5fcb4e253cdd400d7db66555",
         "license": "Apache-2.0"
-      }
+      },
+      "default_enabled": true
     },
     {
       "name": "arabic-writing",
@@ -175,7 +178,8 @@
         "repo": "ahmeddabak/claude-arabic-writing",
         "commit": "7001831e49a510f499a22368966fd14fc271b493",
         "license": "MIT"
-      }
+      },
+      "default_enabled": true
     },
     {
       "name": "numbers-dates-check",
@@ -216,7 +220,8 @@
         "path": "skills/heuristic/heuristic-numbers-and-dates-double-check",
         "commit": "a3bdc4e807ada2afdcd2cdb83da50676bdbdc697",
         "license": "MIT"
-      }
+      },
+      "default_enabled": true
     },
     {
       "name": "translation-review-ar-en",
@@ -248,7 +253,8 @@
         "path": "skills/review/review-translation-quality-ar-en",
         "commit": "a3bdc4e807ada2afdcd2cdb83da50676bdbdc697",
         "license": "MIT"
-      }
+      },
+      "default_enabled": true
     },
     {
       "name": "xlsx-rtl",
@@ -286,7 +292,8 @@
         "repo": "a7isss/Documents-master",
         "license": "same as الكاتب",
         "note": "written for الكاتب"
-      }
+      },
+      "default_enabled": true
     },
     {
       "name": "hijri-dates",
@@ -327,7 +334,8 @@
         "repo": "a7isss/Documents-master",
         "license": "same as الكاتب",
         "note": "written for الكاتب; uses hijridate (MIT)"
-      }
+      },
+      "default_enabled": true
     },
     {
       "name": "clinical-documentation-audit",
@@ -368,7 +376,8 @@
         "repo": "a7isss/Documents-master",
         "license": "same as الكاتب",
         "note": "packaged from Instagram Master clinical documentation & CCHI medical-necessity audit"
-      }
+      },
+      "default_enabled": false
     },
     {
       "name": "clinical-documentation-integrity",
@@ -418,7 +427,8 @@
         "repo": "a7isss/Documents-master",
         "license": "same as الكاتب",
         "note": "grounded in AHIMA/ACDIS Compliant Query Practice, AHIMA 7 Characteristics, ACS 0001/0002 (ICD-10-AM/AR-DRG), CBAHI & CHI/NPHIES"
-      }
+      },
+      "default_enabled": false
     },
     {
       "name": "saudi-tourist-attractions",
@@ -455,7 +465,8 @@
       "references": [],
       "source": {
         "type": "custom"
-      }
+      },
+      "default_enabled": false
     }
   ],
   "disabled_by_default": [

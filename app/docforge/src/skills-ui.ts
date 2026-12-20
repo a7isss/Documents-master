@@ -15,6 +15,7 @@ type SkillItem = {
   triggers?: string[];
   tools?: string[];
   builtin: boolean;
+  default_enabled?: boolean;
   source?: { repo?: string; registry?: string; url?: string; type?: string; file?: string };
 };
 
@@ -64,6 +65,12 @@ export async function renderSkillsPage(container: HTMLElement, onClose?: () => v
   container.appendChild(loadingEl);
   const settings = await load();
   const disabled = new Set(settings.skills?.disabled ?? []);
+  const enabled = new Set(settings.skills?.enabled ?? []);
+  const isSkillOn = (sk: SkillItem) => {
+    if (enabled.has(sk.name)) return true;
+    if (disabled.has(sk.name)) return false;
+    return sk.default_enabled !== false;
+  };
 
   let skills: SkillItem[] = [];
   let loadError = "";
@@ -90,7 +97,7 @@ export async function renderSkillsPage(container: HTMLElement, onClose?: () => v
   // --- Card 1: Installed Skills (Enable / Disable) ---
   const installedCard = document.createElement("section");
   installedCard.className = "card";
-  const enabledCount = skills.filter(s => !disabled.has(s.name)).length;
+  const enabledCount = skills.filter(isSkillOn).length;
   installedCard.innerHTML = `
     <div class="card-head">
       <div>
@@ -105,9 +112,11 @@ export async function renderSkillsPage(container: HTMLElement, onClose?: () => v
 
   const listEl = installedCard.querySelector("#skills-installed-list")!;
   for (const sk of skills) {
-    const isOn = !disabled.has(sk.name);
+    const isOn = isSkillOn(sk);
     const badge = sk.builtin
-      ? `<span class="skill-badge builtin">مضمّنة</span>`
+      ? (sk.default_enabled === false
+          ? `<span class="skill-badge custom">اختيارية</span>`
+          : `<span class="skill-badge builtin">أساسية</span>`)
       : sk.source?.registry === "skills.sh"
         ? `<span class="skill-badge remote">skills.sh</span>`
         : `<span class="skill-badge custom">مخصّصة</span>`;
@@ -138,13 +147,24 @@ export async function renderSkillsPage(container: HTMLElement, onClose?: () => v
     const cb = row.querySelector<HTMLInputElement>("input[type=checkbox]")!;
     cb.addEventListener("change", async () => {
       const st = await load();
-      const set = new Set(st.skills?.disabled ?? []);
-      if (cb.checked) set.delete(sk.name);
-      else set.add(sk.name);
-      st.skills = { disabled: [...set] };
+      const disSet = new Set(st.skills?.disabled ?? []);
+      const enaSet = new Set(st.skills?.enabled ?? []);
+      const defOn = sk.default_enabled !== false;
+      if (cb.checked) {
+        disSet.delete(sk.name);
+        if (!defOn) enaSet.add(sk.name); else enaSet.delete(sk.name);
+      } else {
+        enaSet.delete(sk.name);
+        if (defOn) disSet.add(sk.name); else disSet.delete(sk.name);
+      }
+      st.skills = { disabled: [...disSet], enabled: [...enaSet] };
       await save(st);
       row.classList.toggle("is-off", !cb.checked);
-      const activeNow = skills.filter(x => !set.has(x.name)).length;
+      const activeNow = skills.filter(x => {
+        if (enaSet.has(x.name)) return true;
+        if (disSet.has(x.name)) return false;
+        return x.default_enabled !== false;
+      }).length;
       const h2 = installedCard.querySelector("h2");
       if (h2) h2.textContent = `المهارات المثبّتة (${activeNow} مفعّلة من ${skills.length})`;
     });

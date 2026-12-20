@@ -1,7 +1,7 @@
 // الكاتب — main logic: sessions, onboarding, pipeline dispatch.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { load, save, addSession, hasKey, Settings, DEFAULTS, activeProvider, providerReady } from "./settings";
+import { load, save, addSession, hasKey, Settings, DEFAULTS, activeProvider, providerReady, skillOverrides } from "./settings";
 import { renderProviderSetup, ensureVerified } from "./provider-setup";
 import { renderSettings } from "./settings-ui";
 import { renderSkillsPage } from "./skills-ui";
@@ -169,7 +169,7 @@ async function runJob() {
       inputFolder: input, outputFolder: output, task,
       taskText: task === "stamp" ? stampText : taskText,
       baseUrl: prov.baseUrl, model: prov.model, apiKey: prov.apiKey.trim(),
-      disabledSkills: SETTINGS.skills?.disabled ?? [],
+      disabledSkills: skillOverrides(SETTINGS),
     });
     clearStatus();
     const isChat = Boolean(res.raw?.conversational);
