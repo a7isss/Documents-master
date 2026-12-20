@@ -79,7 +79,8 @@ def prepare_workspace(source: str, workdir: str) -> dict:
 
 # ---------- tool registry (same verbs as forge.cli) ----------
 
-def get_tools(workdir: str, state: dict | None = None, source: str | None = None):
+def get_tools(workdir: str, state: dict | None = None, source: str | None = None,
+              disabled_skills: list[str] | None = None):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from forge import read, search, outline, patch, validate, manifest, bootstrap
     state = state if state is not None else {}
@@ -109,7 +110,7 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
     def tool_bootstrap(folder: str): return bootstrap(w(folder), workdir)
     def tool_skill(name: str, part: str | None = None):
         from . import skills
-        return skills.read(name, part)
+        return skills.read(name, part, disabled=disabled_skills)
     def tool_rtl_audit(path: str):
         from . import rtl
         p = w(path)
@@ -339,21 +340,23 @@ def _call_tool(fn, args: dict):
 
 
 def run_role(client, role_key: str, user_task: str, workdir: str, history: list[dict] | None = None,
-             max_steps: int = MAX_STEPS, state: dict | None = None, source: str | None = None) -> dict:
+             max_steps: int = MAX_STEPS, state: dict | None = None, source: str | None = None,
+             disabled_skills: list[str] | None = None) -> dict:
     role = ROLES[role_key]
     state = state if state is not None else {}
     state.pop("verdict", None)
-    specs, registry = get_tools(workdir, state, source)
+    specs, registry = get_tools(workdir, state, source, disabled_skills=disabled_skills)
     allowed = [s for s in specs if s["function"]["name"] in role["tools"]]
     from . import skills
-    block, loaded = skills.prompt_block(role_key, user_task, workdir, role["tools"])
+    block, loaded = skills.prompt_block(role_key, user_task, workdir, role["tools"], disabled=disabled_skills)
     messages = [{"role": "system", "content": role["system"] + now_context() + block}]
     if history:
         messages += history
     files = workspace_listing(workdir)
-    files_note = files if files != "(���� 埩�)" else "(لا توجد ملفات — أنشئ المخرجات المطلوبة من الصفر حسب الطلب.)"
+    empty_ws = files == "(المجلد فارغ)"
+    files_note = "(لا توجد ملفات — أنشئ المخرجات المطلوبة من الصفر حسب الطلب.)" if empty_ws else files
     user_msg = user_task
-    if files != "(���� 埩�)":
+    if not empty_ws:
         user_msg += "\n\nالملفات في مجلد العمل (استعمل هذه الأسماء بالضبط عند القراءة/التعديل):\n" + files_note
     else:
         user_msg += "\n\nمجلد العمل فارغ. أنشئ الملفات المطلوبة مباشرة في مجلد العمل."
@@ -424,7 +427,8 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
             "verdict": state.get("verdict"), "skills": loaded}
 
 
-def run_pipeline(client, user_task: str, workdir: str, source: str | None = None) -> dict:
+def run_pipeline(client, user_task: str, workdir: str, source: str | None = None,
+                 disabled_skills: list[str] | None = None) -> dict:
     """المخطط → الكاتب → المراجع (حتى دورتي تصحيح فعليًّا)، ثم بيان المخرجات.
     With `source`, the source folder is first copied into `workdir` and agents only
     ever touch the copies."""
@@ -439,16 +443,16 @@ def run_pipeline(client, user_task: str, workdir: str, source: str | None = None
             emit({"type": "workspace", "copied": len(prep["copied"]), "kept": len(prep["kept"])})
         state: dict = {"changed": []}
         history = []
-        plan = run_role(client, "planner", user_task, workdir, state=state, source=source)
+        plan = run_role(client, "planner", user_task, workdir, state=state, source=source, disabled_skills=disabled_skills)
         history += plan["messages"][1:]
         draft_task = f"طلب المستخدم: {user_task}\n\nخطة المخطط:\n{plan['final'] or '(لا خطة)'}"
-        draft = run_role(client, "writer", draft_task, workdir, history=history, state=state, source=source)
+        draft = run_role(client, "writer", draft_task, workdir, history=history, state=state, source=source, disabled_skills=disabled_skills)
         review, approved = None, None
         for round_no in range(3):  # 1 review + up to 2 correction rounds
             review_task = (f"طلب المستخدم: {user_task}\n\nراجع مخرجات الكاتب (الجولة {round_no + 1}):\n"
                            f"{draft['final'] or ''}")
             review = run_role(client, "reviewer", review_task, workdir,
-                              history=draft["messages"][1:], state=state, source=source)
+                              history=draft["messages"][1:], state=state, source=source, disabled_skills=disabled_skills)
             v = review["verdict"]
             approved = v["approved"] if v else text_verdict(review["final"])
             notes = (v or {}).get("notes") or review["final"] or ""
@@ -457,7 +461,7 @@ def run_pipeline(client, user_task: str, workdir: str, source: str | None = None
                 fix_task = (f"المراجع طلب تصحيحًا في الجولة {round_no + 1}:\n{notes}\n\n"
                             f"نفّذ التصحيحات على نفس الملفات ثم تحقق بـ validate.")
                 draft = run_role(client, "writer", fix_task, workdir,
-                                 history=draft["messages"][1:], state=state, source=source)
+                                 history=draft["messages"][1:], state=state, source=source, disabled_skills=disabled_skills)
             else:
                 break
         ok = all(x["finished"] for x in (plan, draft, review)) and approved is True

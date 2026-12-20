@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { load, save, addSession, hasKey, Settings, DEFAULTS, activeProvider, providerReady } from "./settings";
 import { renderProviderSetup, ensureVerified } from "./provider-setup";
 import { renderSettings } from "./settings-ui";
+import { renderSkillsPage } from "./skills-ui";
 import { renderSamplePane } from "./samples-pane";
 import { portableBanner } from "./portable";
 
@@ -68,7 +69,7 @@ async function renderSessions() {
     el.addEventListener("click", () => {
       out(`— ${s.date} —`);
       out(s.task);
-      out(s.ok ? "أكتملت." : "لم تكتمل.");
+      out(s.ok ? "اكتملت." : "لم تكتمل.");
       out("📁 " + s.folder, "path-line");
       s.files.forEach(f => out("   • " + f));
     });
@@ -139,14 +140,15 @@ async function runJob() {
   }
 
   SETTINGS = await load();
-  if (task !== "bootstrap" && !activeProvider(SETTINGS).verified && activeProvider(SETTINGS).apiKey.trim()) {
+  const needsAi = task !== "bootstrap" && task !== "stamp";
+  if (needsAi && !activeProvider(SETTINGS).verified && activeProvider(SETTINGS).apiKey.trim()) {
     out("نتحقق من المفتاح ونختار الموديل المناسب…", "step");
     const v = await ensureVerified();
     if (!v.ok) { out("تعذّر التحقق من المزود: " + (v.error ?? "") + " — افتح «الإعدادات» واضغط «تحقق وابدأ»."); return; }
     SETTINGS = await load();
   }
   const prov = activeProvider(SETTINGS);
-  if (task !== "bootstrap" && !providerReady(prov)) {
+  if (needsAi && !providerReady(prov)) {
     out("لم يُضبط مزود الذكاء الاصطناعي بعد — افتح «الإعدادات»، اختر المزود، والصق المفتاح."); return;
   }
 
@@ -163,6 +165,7 @@ async function runJob() {
       inputFolder: input, outputFolder: output, task,
       taskText: task === "stamp" ? stampText : taskText,
       baseUrl: prov.baseUrl, model: prov.model, apiKey: prov.apiKey.trim(),
+      disabledSkills: SETTINGS.skills?.disabled ?? [],
     });
     clearStatus();
     addLine((res.ok === false ? "⚠️ " : "✅ ") + res.message, res.ok === false ? "line warn" : "line ok");
@@ -241,14 +244,18 @@ $("new-session").addEventListener("click", () => {
 });
 
 // sidebar footer navigation
-function switchTab(t: "work" | "settings") {
+function switchTab(t: "work" | "skills" | "settings") {
   const work = document.getElementById("page-work")!;
+  const skills = document.getElementById("page-skills")!;
   const set = document.getElementById("page-settings")!;
-  const on = t === "work";
-  work.hidden = !on; set.hidden = on;
-  if (!on) renderSettings(set);
+  work.hidden = t !== "work";
+  skills.hidden = t !== "skills";
+  set.hidden = t !== "settings";
+  if (t === "skills") renderSkillsPage(skills);
+  if (t === "settings") renderSettings(set);
 }
 document.getElementById("tab-settings")!.addEventListener("click", () => switchTab("settings"));
+document.getElementById("tab-skills")!.addEventListener("click", () => switchTab("skills"));
 document.getElementById("tab-work")!.addEventListener("click", () => switchTab("work"));
 
 (async () => {

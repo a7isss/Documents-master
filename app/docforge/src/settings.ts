@@ -22,9 +22,11 @@ export type Provider = {
 
 export type Settings = {
   onboarded: boolean;
+  portablePrompted?: boolean;  // portable build: shortcut offer answered
   providers: Provider[];
   folders: { input: string; output: string; templates: string };
   defaults: { language: "ar" | "en"; outputFormat: "docx" | "pdf" | "xlsx" | "pptx"; autoValidate: boolean };
+  skills: { disabled: string[] };
   sessions: Session[];
 };
 
@@ -35,6 +37,7 @@ export const DEFAULTS: Settings = {
   ],
   folders: { input: "", output: "", templates: "" },
   defaults: { language: "ar", outputFormat: "docx", autoValidate: true },
+  skills: { disabled: [] },
   sessions: [],
 };
 
@@ -50,6 +53,7 @@ export async function load(): Promise<Settings> {
     s.providers.forEach(p => { if (!p.id) { p.id = guessId(p.baseUrl); p.verified = false; } });
     if (!s.providers.length) s.providers = structuredClone(DEFAULTS.providers);
     if (!s.providers.some(p => p.active)) s.providers[0].active = true;
+    if (!s.skills || !Array.isArray(s.skills.disabled)) s.skills = { disabled: [] };
     return s;
   } catch {
     return structuredClone(DEFAULTS);

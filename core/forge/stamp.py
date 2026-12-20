@@ -1,6 +1,10 @@
 # forge.stamp — signing & stamping module (PDF).
 # RULE: the GUI/skill must always prompt the user for confirmation BEFORE calling these.
-import os, html, fitz  # pymupdf
+import os, html
+try:
+    import pymupdf as fitz
+except ImportError:
+    import fitz  # pymupdf
 
 _FONTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor", "fonts")
 
@@ -41,10 +45,11 @@ def stamp_pdf(path: str, text: str | None = None, image: str | None = None,
         x = pw + dx if dx < 0 else dx
         y = ph + dy if dy < 0 else dy
         targets = pages if pages else list(range(len(doc)))
-        font_dir = os.path.dirname(_font_path())
-        font_name = os.path.basename(_font_path())
-        rgb = ",".join(str(round(c, 2)) for c in color)
-        arch = fitz.Archive(font_dir)
+        font_path = _font_path()
+        font_dir = os.path.dirname(font_path) if font_path else ""
+        font_name = os.path.basename(font_path) if font_path else ""
+        rgb = ",".join(str(int(round(c * 255)) if c <= 1.0 else int(round(c))) for c in color)
+        arch = fitz.Archive(font_dir) if font_dir else None
 
         for i in targets:
             page = doc[i]
@@ -63,12 +68,13 @@ def stamp_pdf(path: str, text: str | None = None, image: str | None = None,
         doc.save(out, garbage=3, deflate=True)
         doc.close()
 
-        # verification: Arabic glyphs must exist in the output, not tofu/dots
+        # verification: if Arabic text was stamped, Arabic glyphs must exist in the output, not tofu/dots
+        has_arabic_input = bool(text) and any("\u0600" <= ch <= "\u06FF" for ch in text)
         check = fitz.open(out)
         extracted = check[0].get_text() if text else ""
         check.close()
-        arabic_ok = (not text) or any("\u0600" <= ch <= "\u06FF" for ch in extracted)
-        if text and not arabic_ok:
+        arabic_ok = (not has_arabic_input) or any("\u0600" <= ch <= "\u06FF" for ch in extracted)
+        if has_arabic_input and not arabic_ok:
             return {"ok": False, "error": "فشل ختم النص العربي — الحروف لم تُكتب بشكل صحيح",
                     "output": out}
         return {"ok": True, "output": out, "pages": len(targets), "arabic_ok": arabic_ok}

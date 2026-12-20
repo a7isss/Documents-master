@@ -114,6 +114,34 @@
       "entry": "SKILL.md",
       "references": [],
       "source": {"repo": "a7isss/Documents-master", "license": "same as الكاتب", "note": "written for الكاتب; uses hijridate (MIT)"}
+    },
+    {
+      "name": "clinical-documentation-audit",
+      "title": "تدقيق الضرورة الطبية والموافقات التأمينية (CCHI / Payer Audit)",
+      "when": "مراجعة طلبات الموافقات المسبقة والمطالبات من منظور المدقّق التأميني (SI/IS و MN/AP واستثناءات CCHI)",
+      "roles": ["planner", "writer", "reviewer"],
+      "formats": [],
+      "triggers": ["ضرورة طبية", "موافقة مسبقة", "موافقة طبية", "مطالبة", "تأمين طبي", "تأمين صحي", "استثناء", "cchi", "chi", "gms", "medical necessity", "pre-auth", "si/is", "mn/ap", "approval"],
+      "auto_formats": false,
+      "tools": [],
+      "contract": "في تدقيق الموافقات والضرورة الطبية (منظور المدقق): التزم بالوقائع الموثّقة فقط ولا تخترع علامات حيوية أو تحاليل أو تواريخ (الناقص = «غير موثّق»). صنّف الطلب (تنويم: SI+IS؛ عيادات خارجية: MN+AP) وافصل التغطية/الاستثناءات (CCHI) عن الضرورة الطبية. لا توافق على طلب عيادات خارجية فيه مؤشرات تصعيد طارئة، ولا تعتمد أيامًا أو جلسات أكثر من المطلوب. عند وجود فجوة حاسمة صُغ سؤالًا واحدًا فقط ≤40 كلمة ينتهي بـ «؟». حمّل SKILL.md والمراجع عند مراجعة الاستثناءات أو قواعد التدقيق.",
+      "entry": "SKILL.md",
+      "references": ["references/cchi-controls-and-exclusions.md", "references/audit-checklist-and-lint.md"],
+      "source": {"repo": "a7isss/Documents-master", "license": "same as الكاتب", "note": "packaged from Instagram Master clinical documentation & CCHI medical-necessity audit"}
+    },
+    {
+      "name": "clinical-documentation-integrity",
+      "title": "سلامة التوثيق السريري (CDI — AHIMA / ACDIS / ACS / CBAHI)",
+      "when": "مراجعة أو تحسين التوثيق السريري، ملخصات الخروج، كشف فجوات التخصيص التشخيصي (Specificity) ومعيار MEAT وACS 0001/0002، أو صياغة استفسارات الأطباء غير الموجهة (Compliant Queries)",
+      "roles": ["planner", "writer", "reviewer"],
+      "formats": [],
+      "triggers": ["cdi", "توثيق سريري", "سلامة التوثيق", "فجوات التوثيق", "فجوة توثيق", "ملخص خروج", "تقرير طبي", "استفسار طبيب", "query", "meat", "poa", "cof", "acs", "ar-drg", "drg", "icd-10-am", "cbahi", "nphies", "ahima", "acdis", "تخصيص", "specificity", "clinical documentation", "discharge summary"],
+      "auto_formats": false,
+      "tools": [],
+      "contract": "في سلامة التوثيق السريري (CDI): افحص السجل وفق خصائص AHIMA السبع (مقروء، موثوق، دقيق، مكتمل، متّسق، واضح، في الوقت المناسب)، وتأكد من وضوح التشخيص الأساسي (ACS 0001) والإضافي (ACS 0002 + MEAT) والتخصيص التشخيصي (الحدة، النوع، المرحلة، السببية، COF/POA) دون اختلاق أي بيانات. عند صياغة استفسار للطبيب (AHIMA/ACDIS): اعرض المؤشرات السريرية الموضوعية أولًا، واجعله غير موجّه تمامًا بعنوان وخيارات محايدة (تشمل «أخرى» و«غير محدد سريريًا»)، ويُمنع ذكر DRG أو CC/MCC أو الأثر المالي. حمّل SKILL.md والمراجع للتفاصيل.",
+      "entry": "SKILL.md",
+      "references": ["references/ahima-acdis-compliant-queries.md", "references/specificity-and-acs-checklist.md"],
+      "source": {"repo": "a7isss/Documents-master", "license": "same as الكاتب", "note": "grounded in AHIMA/ACDIS Compliant Query Practice, AHIMA 7 Characteristics, ACS 0001/0002 (ICD-10-AM/AR-DRG), CBAHI & CHI/NPHIES"}
     }
   ]
 }

@@ -20,10 +20,17 @@ fn python(app: &tauri::AppHandle) -> String {
     "python".into()
 }
 
-fn core_env(api_key: Option<&str>) -> Vec<(String, String)> {
+fn user_skills_dir(app: &tauri::AppHandle) -> String {
+    let dir = app.path().app_config_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")).join("skills");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.to_string_lossy().into_owned()
+}
+
+fn core_env(app: &tauri::AppHandle, api_key: Option<&str>) -> Vec<(String, String)> {
     let mut env = vec![
         ("PYTHONIOENCODING".into(), "utf-8".into()),
         ("PYTHONUTF8".into(), "1".into()),
+        ("FORGE_USER_SKILLS_DIR".into(), user_skills_dir(app)),
     ];
     if let Ok(dir) = std::env::var("FORGE_CORE") {
         env.push(("PYTHONPATH".into(), dir));
@@ -43,7 +50,7 @@ fn run_core(app: &tauri::AppHandle, args: &[&str], api_key: Option<&str>) -> Res
     let mut child = Command::new(python(app))
         .args(["-m", "forge.cli"])
         .args(args)
-        .envs(core_env(api_key))
+        .envs(core_env(app, api_key))
         .env("FORGE_PROGRESS", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -123,9 +130,10 @@ async fn run_job(
     base_url: String,
     model: String,
     api_key: String,
+    disabled_skills: Option<Vec<String>>,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        run_job_blocking(app, input_folder, output_folder, task, task_text, base_url, model, api_key)
+        run_job_blocking(app, input_folder, output_folder, task, task_text, base_url, model, api_key, disabled_skills.unwrap_or_default())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -156,6 +164,7 @@ fn run_job_blocking(
     base_url: String,
     model: String,
     api_key: String,
+    disabled_skills: Vec<String>,
 ) -> Result<serde_json::Value, String> {
     let output_folder = if output_folder.trim().is_empty() { default_output_dir() } else { output_folder };
     let _ = std::fs::create_dir_all(&output_folder);
@@ -192,7 +201,8 @@ fn run_job_blocking(
             // agents work on COPIES in the output folder; the input folder is never edited
             let source = if input_folder.trim().is_empty() { None } else { Some(input_folder.clone()) };
             let mut spec = serde_json::json!({
-                "task": task_text, "workdir": output_folder, "base_url": base_url, "model": model
+                "task": task_text, "workdir": output_folder, "base_url": base_url, "model": model,
+                "disabled_skills": disabled_skills
             });
             if let Some(src) = source {
                 spec["source"] = serde_json::Value::String(src);
@@ -246,12 +256,82 @@ async fn capture_forms(app: tauri::AppHandle, folder: String, output: String, ba
     .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn list_skills(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || run_core(&app, &["skills"], None))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn search_online_skills(app: tauri::AppHandle, query: String, limit: Option<u32>) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let lim = limit.unwrap_or(15).to_string();
+        run_core(&app, &["skills_search", &query, "--limit", &lim], None)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn install_online_skill(app: tauri::AppHandle, source: String, skill_id: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_core(&app, &["skills_install", &source, &skill_id], None)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn add_custom_skill(app: tauri::AppHandle, spec: serde_json::Value) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos()).unwrap_or(0);
+        let spec_path = std::env::temp_dir()
+            .join(format!("alkatib-skill-{}-{}.json", std::process::id(), nonce));
+        std::fs::write(&spec_path, serde_json::to_string_pretty(&spec).unwrap())
+            .map_err(|e| e.to_string())?;
+        let res = run_core(&app, &["skills_add", &spec_path.to_string_lossy()], None);
+        let _ = std::fs::remove_file(&spec_path);
+        res
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn import_skill_file(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app.dialog()
+            .file()
+            .set_title("اختر ملف المهارة (SKILL.md)")
+            .add_filter("Markdown", &["md", "markdown", "txt"])
+            .blocking_pick_file();
+        match picked {
+            Some(p) => run_core(&app, &["skills_import", &p.to_string()], None),
+            None => Ok(serde_json::json!({ "ok": false, "cancelled": true })),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn remove_custom_skill(app: tauri::AppHandle, name: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_core(&app, &["skills_remove", &name], None)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![pick_folder, run_job, capture_forms, check_provider, default_output_folder,
+            list_skills, search_online_skills, install_online_skill, add_custom_skill, import_skill_file, remove_custom_skill,
             settings::save_settings, settings::load_settings,
             portable::portable_status, portable::create_shortcuts, portable::remove_shortcuts])
         .run(tauri::generate_context!())

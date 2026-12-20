@@ -6,6 +6,7 @@ const esc = (v: string) =>
 // الكاتب — settings tab UI (Arabic RTL)
 import { load, save, Settings, hasKey } from "./settings";
 import { renderProviderSetup } from "./provider-setup";
+import { renderPortableCard } from "./portable";
 
 export async function renderSettings(container: HTMLElement) {
   const s = await load();
@@ -41,6 +42,9 @@ export async function renderSettings(container: HTMLElement) {
   mkFolder("مجلد ملفاتي (المدخلات)", "input");
   mkFolder("مجلد الحفظ (المخرجات)", "output");
   mkFolder("مجلد القوالب", "templates");
+
+  // --- Portable build only ---
+  renderPortableCard(sec(""));
 
   // --- Defaults ---
   const dCard = sec("الإعدادات الافتراضية");

@@ -17,6 +17,7 @@
 ```powershell
 python app\docforge\scripts\bundle_python.py   # bundled Python runtime, pinned by scripts\constraints.txt, + THIRD_PARTY_NOTICES
 cd app\docforge; npm ci; npm run tauri build   # -> src-tauri\target\release\bundle\nsis\
+python scripts\make_portable.py                # portable zip -> src-tauri\target\release\bundle\portable\ (--out DIR to change)
 ```
 
 `bundle_python.py` installs the exact package set in `app/docforge/scripts/constraints.txt`
@@ -41,13 +42,22 @@ work\venv\Scripts\python.exe work\phase_providers_gate.py
 3. Run `work\phase_skills_gate.py` — it checks files, licences, budgets and roles.
 4. Rebuild the runtime (`bundle_python.py`) so the skill ships and its licence lands in THIRD_PARTY_NOTICES.
 
+## Portable build
+
+The zip holds the same `docforge.exe` (renamed `AlKatib.exe`), the bundled `resources/`, and a
+`portable.flag` file. That flag switches on portable mode (`src-tauri/src/portable.rs`,
+`src/portable.ts`): a one-time banner offers Desktop / Start-menu shortcuts (made with
+WScript.Shell via PowerShell, no admin), Settings gets a «النسخة المحمولة» card to re-create or
+remove them, and shortcuts pointing at an old location are rewritten on launch when the folder was
+moved. Settings still live in the user's AppData, shared with the installed version.
+
 ## Publish a release
 
 1. Bump the version in `app/docforge/src-tauri/tauri.conf.json`, `app/docforge/package.json`,
    `app/docforge/src-tauri/Cargo.toml`, `core/pyproject.toml`, `core/forge/__init__.py`.
 2. Build the installer (above) and smoke-test it on a clean Windows machine without Python.
 3. Hash it: `Get-FileHash <installer> -Algorithm SHA256`.
-4. Create a GitHub release `vX.Y.Z`, attach the installer, and paste the release notes from
+4. Create a GitHub release `vX.Y.Z`, attach the installer and the portable zip (with both hashes), and paste the release notes from
    `docs/RELEASE-NOTES-X.Y.Z.md` plus the SHA-256.
 
 ## Regenerate the social images
