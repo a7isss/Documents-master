@@ -120,7 +120,8 @@ async function runJob() {
   const input = ($("input-folder") as HTMLInputElement).value.trim();
   let output = ($("output-folder") as HTMLInputElement).value.trim();
   const task = ($("task") as HTMLSelectElement).value;
-  const taskText = ($("task-text") as unknown as HTMLTextAreaElement).value.trim();
+  const taskEl = $("task-text") as unknown as HTMLTextAreaElement;
+  const taskText = taskEl.value.trim();
   const stampText = ($("stamp-text") as HTMLInputElement).value.trim();
 
   if (task === "stamp") {
@@ -153,6 +154,9 @@ async function runJob() {
   }
 
   $("run").disabled = true;
+  if (task !== "bootstrap" && task !== "stamp") {
+    taskEl.value = "";
+  }
   out(taskText || (task === "bootstrap" ? "تعلّم أسلوب المؤسسة" : "مهمة جديدة"), "user-msg");
   setStatus("جارٍ العمل…");
   // live progress streamed from the core (role start, tool calls, verdicts)
@@ -168,17 +172,29 @@ async function runJob() {
       disabledSkills: SETTINGS.skills?.disabled ?? [],
     });
     clearStatus();
-    addLine((res.ok === false ? "⚠️ " : "✅ ") + res.message, res.ok === false ? "line warn" : "line ok");
-    addLine("📁 " + res.folder, "path-line");
-    (res.files ?? []).forEach((f: string) => addLine("   • " + f, "line file"));
-    if (res.raw?.review && res.ok === false) addLine("ملاحظات المراجع: " + res.raw.review, "line mutedline");
+    const isChat = Boolean(res.raw?.conversational);
+    if (isChat) {
+      addLine(res.raw?.reply || res.message, "bot-msg");
+    } else {
+      addLine((res.ok === false ? "⚠️ " : "✅ ") + res.message, res.ok === false ? "line warn" : "line ok");
+      if (res.files?.length || task === "bootstrap" || task === "stamp") {
+        addLine("📁 " + res.folder, "path-line");
+        (res.files ?? []).forEach((f: string) => addLine("   • " + f, "line file"));
+      }
+      if (res.raw?.draft && !res.files?.length && res.ok !== false) {
+        addLine(res.raw.draft, "bot-msg");
+      }
+      if (res.raw?.review && res.ok === false) addLine("ملاحظات المراجع: " + res.raw.review, "line mutedline");
+    }
     if (res.profile) await renderSamplePane(transcriptEl(), res.profile);
-    SETTINGS = await addSession({
-      id: crypto.randomUUID(), date: new Date().toLocaleString("ar"),
-      task: task === "stamp" ? `ختم: ${stampText}` : taskText || task,
-      kind: task, folder: res.folder, files: res.files ?? [], ok: res.ok !== false,
-    });
-    await renderSessions();
+    if (!isChat) {
+      SETTINGS = await addSession({
+        id: crypto.randomUUID(), date: new Date().toLocaleString("ar"),
+        task: task === "stamp" ? `ختم: ${stampText}` : taskText || task,
+        kind: task, folder: res.folder, files: res.files ?? [], ok: res.ok !== false,
+      });
+      await renderSessions();
+    }
   } catch (e) {
     clearStatus();
     addLine("❌ " + String(e), "line err");
@@ -235,7 +251,10 @@ document.getElementById("toggle-options")!.addEventListener("click", () => {
   d.open = !d.open;
 });
 ($("task-text") as unknown as HTMLTextAreaElement).addEventListener("keydown", (e: KeyboardEvent) => {
-  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runJob(); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    if (!$("run").disabled) runJob();
+  }
 });
 $("new-session").addEventListener("click", () => {
   $("transcript").innerHTML = `<div class="empty-chat"><h1>بمَ نخدمك اليوم؟</h1><p>اكتب طلبك بشكل طبيعي. إن احتجت ملفات موجودة أو مجلد حفظ محدد، افتح الخيارات.</p></div>`;

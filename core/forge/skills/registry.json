@@ -1,9 +1,9 @@
 {
   "_doc": "Skill registry for الكاتب agents. Each skill: when it applies (triggers/formats), which roles see it, and a short Arabic contract that is auto-injected into the role prompt when triggered. The full SKILL.md and its references load on demand through the `skill` tool. Keep contracts short: they are paid for on every model call.",
   "budget": {
-    "max_auto": 3,
-    "contract_chars": 700,
-    "skill_chars": 7000
+    "max_auto": 2,
+    "contract_chars": 360,
+    "skill_chars": 2800
   },
   "skills": [
     {

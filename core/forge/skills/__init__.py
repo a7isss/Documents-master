@@ -136,13 +136,13 @@ def prompt_block(role: str, task: str, workdir: str, role_tools: list[str] | Non
     if not skills:
         return "", []
     cap = registry()["budget"]["contract_chars"]
-    lines = ["", "## المهارات المتاحة (حمّل التفاصيل عند الحاجة بأداة skill)"]
-    lines += [f"- {s['name']}: {s['title']} — متى: {s['when']}" for s in skills]
+    lines = ["", "## المهارات (حمّل التفاصيل عند الحاجة بأداة skill)"]
+    lines += [f"- {s['name']}: {s['title']}" for s in skills]
     loaded = match(role, task, workspace_formats(workdir), disabled)
     if loaded:
-        lines += ["", "## مهارات مفعّلة لهذه المهمة — التزم بها"]
+        lines += ["", "## مهارات مفعّلة لهذه المهمة"]
         for s, why in loaded:
-            lines.append(f"### {s['name']} ({why})\n{s['contract'][:cap]}")
+            lines.append(f"### {s['name']}\n{s['contract'][:cap]}")
             tools = [t for t in s.get("tools", []) if role_tools is None or t in role_tools]
             missing = [t for t in s.get("tools", []) if role_tools is not None and t not in role_tools]
             if tools:

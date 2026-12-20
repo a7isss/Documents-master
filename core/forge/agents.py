@@ -403,9 +403,9 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
                           "error": str(result.get("error", ""))[:200]})
                 else:
                     errors_in_row = 0
-                result = json.dumps(result, ensure_ascii=False)[:4000]
-                if len(result) >= 4000:
-                    result += "…(مقتطع — استخدم search أو outline لاستهداف الجزء المطلوب)"
+                result = json.dumps(result, ensure_ascii=False)[:2400]
+                if len(result) >= 2400:
+                    result += "…(مقتطع — استخدم search أو outline)"
                 transcript.append({"tool": name, "args": args, "result_head": result[:200]})
                 messages.append({"role": "tool", "tool_call_id": tc["id"], "content": result})
             if errors_in_row >= 4 and not nudged:
@@ -427,6 +427,70 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
             "verdict": state.get("verdict"), "skills": loaded}
 
 
+_GREETING_RE = None
+
+
+def _is_conversational(user_task: str, workdir: str, source: str | None) -> bool:
+    """Detect simple greetings or general chat/help questions so the app replies
+    naturally instead of forcing the 3-agent file-editing pipeline."""
+    import re
+    t = (user_task or "").strip()
+    if not t:
+        return True
+    tl = t.lower().strip(" ?!.,،؟!؛")
+    exact_greetings = {
+        "hi", "hello", "hey", "yo", "sup", "good morning", "good evening", "good afternoon",
+        "how are you", "thanks", "thank you", "ok", "okay", "test", "ping",
+        "مرحبا", "مرحباً", "اهلا", "أهلا", "أهلاً", "هلا", "السلام عليكم", "سلام",
+        "صباح الخير", "مساء الخير", "كيف حالك", "كيفك", "شخبارك", "شكرا", "شكراً",
+        "تجربة", "اختبار", "مساعدة", "ساعدني", "من انت", "من أنت", "وش تقدر تسوي",
+        "ماذا تفعل", "ما هي مهاراتك", "what can you do", "who are you", "help",
+    }
+    if tl in exact_greetings:
+        return True
+    # Short message (< 6 words) with no source folder, no files in workdir, and no document-action keywords
+    words = t.split()
+    doc_hints = (
+        "عدّل", "عدل", "حرّر", "حرر", "أنشئ", "انشئ", "اكتب", "صغ", "راجع", "دقق", "افحص",
+        "ختم", "ترجم", "لخص", "ملف", "تقرير", "خطاب", "جدول", "مستند", "وثيقة", "ملخص",
+        "word", "excel", "pdf", "pptx", "docx", "xlsx", "edit", "create", "write", "review",
+        "audit", "fix", "translate", "summarize", "stamp", "cdi", "cchi", "file", "document",
+    )
+    if len(words) <= 5 and not source and not any(h in tl for h in doc_hints):
+        return True
+    return False
+
+
+def _conversational_reply(client, user_task: str, disabled_skills: list[str] | None = None) -> dict:
+    """Fast, friendly 1-turn reply for greetings and general questions (matches user's language)."""
+    from . import skills
+    enabled = [s["title"] for s in skills._skills(disabled_skills)]
+    skills_summary = "، ".join(enabled[:6])
+    sys_prompt = (
+        "أنت «الكاتب» (Al-Katib)، مساعد ذكي ودود ومحترف لتحرير ومراجعة المستندات "
+        "(Word وExcel وPowerPoint وPDF) بالعربية والإنجليزية دون تعديل الملفات الأصلية. "
+        f"لديك مهارات مفعّلة منها: {skills_summary}. "
+        "ردّ على المستخدم بأسلوب طبيعي وودود ومختصر وبنفس لغة المستخدم (عربي أو إنجليزي). "
+        "رحّب به واسأله بماذا يريد أن يعمل اليوم (مثل تحرير ملف، مراجعة توثيق سريري، تحسين صياغة، أو ختم PDF). "
+        "لا تذكر أي أخطاء تقنية أو مجلدات أو مراجعين."
+    )
+    emit({"type": "role_start", "role": "writer", "name": "الكاتب"})
+    msg = client.chat([
+        {"role": "system", "content": sys_prompt + now_context()},
+        {"role": "user", "content": user_task},
+    ])
+    reply = (msg.get("content") or "").strip() or "أهلًا بك! أنا الكاتب — كيف أساعدك اليوم في مستنداتك؟"
+    emit({"type": "role_end", "role": "writer", "finished": True})
+    return {
+        "ok": True,
+        "conversational": True,
+        "reply": reply,
+        "agents": ["الكاتب"],
+        "manifest": {"files": []},
+        "arabic_summary": {"message": reply, "folder": ""},
+    }
+
+
 def run_pipeline(client, user_task: str, workdir: str, source: str | None = None,
                  disabled_skills: list[str] | None = None) -> dict:
     """المخطط → الكاتب → المراجع (حتى دورتي تصحيح فعليًّا)، ثم بيان المخرجات.
@@ -435,6 +499,8 @@ def run_pipeline(client, user_task: str, workdir: str, source: str | None = None
     from .engine import manifest
     folder = os.path.abspath(workdir)
     try:
+        if _is_conversational(user_task, workdir, source):
+            return _conversational_reply(client, user_task, disabled_skills=disabled_skills)
         if source:
             prep = prepare_workspace(source, workdir)
             if not prep["ok"]:
@@ -442,26 +508,25 @@ def run_pipeline(client, user_task: str, workdir: str, source: str | None = None
                         "arabic_summary": {"message": prep["error"], "folder": folder}}
             emit({"type": "workspace", "copied": len(prep["copied"]), "kept": len(prep["kept"])})
         state: dict = {"changed": []}
-        history = []
         plan = run_role(client, "planner", user_task, workdir, state=state, source=source, disabled_skills=disabled_skills)
-        history += plan["messages"][1:]
-        draft_task = f"طلب المستخدم: {user_task}\n\nخطة المخطط:\n{plan['final'] or '(لا خطة)'}"
-        draft = run_role(client, "writer", draft_task, workdir, history=history, state=state, source=source, disabled_skills=disabled_skills)
+        draft_task = f"طلب المستخدم: {user_task}\n\nخطة المخطط:\n{(plan['final'] or '(لا خطة)')[:1800]}"
+        draft = run_role(client, "writer", draft_task, workdir, state=state, source=source, disabled_skills=disabled_skills)
         review, approved = None, None
         for round_no in range(3):  # 1 review + up to 2 correction rounds
-            review_task = (f"طلب المستخدم: {user_task}\n\nراجع مخرجات الكاتب (الجولة {round_no + 1}):\n"
-                           f"{draft['final'] or ''}")
+            changed_note = ("\nالملفات المعدّلة: " + "، ".join(os.path.relpath(p, folder) for p in state["changed"])) if state["changed"] else ""
+            review_task = (f"طلب المستخدم: {user_task}{changed_note}\n\nملخص الكاتب (الجولة {round_no + 1}):\n"
+                           f"{(draft['final'] or '')[:1800]}")
             review = run_role(client, "reviewer", review_task, workdir,
-                              history=draft["messages"][1:], state=state, source=source, disabled_skills=disabled_skills)
+                              state=state, source=source, disabled_skills=disabled_skills)
             v = review["verdict"]
             approved = v["approved"] if v else text_verdict(review["final"])
             notes = (v or {}).get("notes") or review["final"] or ""
             emit({"type": "verdict", "approved": approved, "round": round_no + 1})
             if approved is False and round_no < 2:
-                fix_task = (f"المراجع طلب تصحيحًا في الجولة {round_no + 1}:\n{notes}\n\n"
+                fix_task = (f"طلب المستخدم: {user_task}\n\nالمراجع طلب تصحيحًا (الجولة {round_no + 1}):\n{notes[:1400]}\n\n"
                             f"نفّذ التصحيحات على نفس الملفات ثم تحقق بـ validate.")
                 draft = run_role(client, "writer", fix_task, workdir,
-                                 history=draft["messages"][1:], state=state, source=source, disabled_skills=disabled_skills)
+                                 state=state, source=source, disabled_skills=disabled_skills)
             else:
                 break
         ok = all(x["finished"] for x in (plan, draft, review)) and approved is True
