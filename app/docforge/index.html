@@ -18,44 +18,56 @@
     </aside>
 
     <main id="page-work">
-      <section class="hero" id="hero">
-        <h1>بمَ نخدمك اليوم؟</h1>
-        <textarea id="task-text" rows="3" placeholder="اوصف المطلوب… مثال: عدّل نسبة النمو في جدول المبيعات إلى 9.1% وأعد توليد الملخص"></textarea>
+      <div id="portable-banner" class="banner" hidden></div>
+
+      <section id="transcript" aria-live="polite">
+        <div class="empty-chat">
+          <h1>بمَ نخدمك اليوم؟</h1>
+          <p>اكتب طلبك بشكل طبيعي. إن احتجت ملفات موجودة أو مجلد حفظ محدد، افتح الخيارات.</p>
+        </div>
       </section>
 
-      <section class="card" id="run-card">
-        <div class="row">
-          <div class="field half">
-            <label>مجلد الملفات</label>
-            <div class="row"><input id="input-folder" readonly placeholder="اختر مجلد الملفات"/><button id="pick-input">اختيار…</button></div>
-          </div>
-          <div class="field half">
-            <label>مجلد الحفظ</label>
-            <div class="row"><input id="output-folder" readonly placeholder="اختر مجلد الحفظ"/><button id="pick-output">اختيار…</button></div>
-          </div>
+      <section class="composer">
+        <textarea id="task-text" rows="2" placeholder="اكتب طلبك هنا… مثال: عدّل نسبة الإنجاز في التقرير إلى 91%"></textarea>
+        <div class="composer-row">
+          <button id="run" class="primary">إرسال</button>
+          <button id="toggle-options" class="ghost-btn" type="button">⚙️ خيارات</button>
+          <span id="output-hint" class="muted small"></span>
         </div>
-        <div class="row">
-          <div class="field half">
-            <label>نوع المهمة</label>
-            <select id="task">
-              <option value="edit">تحرير ملفات موجودة</option>
-              <option value="create" disabled>إنشاء مستند جديد (قريبًا)</option>
-              <option value="bootstrap">تجهيز النمط والقوالب من ملفاتي</option>
-              <option value="stamp">ختم أو توقيع (بعد تأكيدك)</option>
-            </select>
+        <details id="options" class="options">
+          <summary>خيارات (اختيارية)</summary>
+          <div class="options-body">
+            <div class="row">
+              <div class="field half">
+                <label>مجلد ملفات المصدر (اختياري)</label>
+                <div class="row"><input id="input-folder" readonly placeholder="اتركه فارغًا إلا إذا أردت العمل على ملفات موجودة"/><button id="pick-input">اختيار…</button></div>
+              </div>
+              <div class="field half">
+                <label>مجلد الحفظ</label>
+                <div class="row"><input id="output-folder" readonly placeholder="تلقائي: سطح المكتب/DocForge"/><button id="pick-output">اختيار…</button></div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="field half">
+                <label>نوع المهمة</label>
+                <select id="task">
+                  <option value="edit">تحرير / إنشاء حسب الطلب</option>
+                  <option value="create" disabled>إنشاء ملف جديد (قريبًا)</option>
+                  <option value="bootstrap">تعلم أسلوب المؤسسة من ملفاتها</option>
+                  <option value="stamp">ختم أو توقيع PDF (بدون تعديل)</option>
+                </select>
+              </div>
+              <div class="field half" id="wrap-stamp-text" style="display:none">
+                <label>نص الختم</label>
+                <input id="stamp-text" placeholder="مثال: معتمد — الإدارة المالية"/>
+              </div>
+            </div>
           </div>
-          <div class="field half" id="wrap-stamp-text" style="display:none">
-            <label>نص الختم</label>
-            <input id="stamp-text" placeholder="مثال: مصدق — الإدارة المالية"/>
-          </div>
-        </div>
-        <button id="run" class="primary">ابدأ</button>
+        </details>
       </section>
-
-      <section id="transcript" aria-live="polite"></section>
     </main>
 
-    <main id="page-settings" hidden></main>
+<main id="page-settings" hidden></main>
 
     <!-- first-run onboarding -->
     <div id="onboard" hidden>

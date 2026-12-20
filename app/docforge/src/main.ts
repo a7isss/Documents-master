@@ -5,6 +5,7 @@ import { load, save, addSession, hasKey, Settings, DEFAULTS, activeProvider, pro
 import { renderProviderSetup, ensureVerified } from "./provider-setup";
 import { renderSettings } from "./settings-ui";
 import { renderSamplePane } from "./samples-pane";
+import { portableBanner } from "./portable";
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLButtonElement | HTMLSelectElement;
 const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -12,12 +13,43 @@ let SETTINGS: Settings = structuredClone(DEFAULTS);
 const KIND_AR: Record<string, string> = { edit: "تحرير", create: "إنشاء", bootstrap: "تجهيز النمط", stamp: "ختم" };
 const kindLabel = (k: string) => KIND_AR[k] ?? k;
 
-const out = (msg: string, cls = "line") => {
+const transcriptEl = () => $("transcript") as unknown as HTMLElement;
+
+const clearEmpty = () => {
+  const empty = transcriptEl().querySelector(".empty-chat");
+  if (empty) empty.remove();
+};
+
+const addLine = (msg: string, cls = "line") => {
+  clearEmpty();
   const el = document.createElement("div");
   el.className = cls;
   el.textContent = msg;
   el.setAttribute("dir", "auto");
-  $("transcript").appendChild(el);
+  transcriptEl().appendChild(el);
+  transcriptEl().scrollTop = transcriptEl().scrollHeight;
+  return el;
+};
+
+const out = (msg: string, cls = "line") => { addLine(msg, cls); };
+
+let statusEl: HTMLDivElement | null = null;
+const setStatus = (msg: string) => {
+  clearEmpty();
+  if (!statusEl || !statusEl.isConnected) {
+    transcriptEl().querySelectorAll(".status-live").forEach(n => n.remove());
+    statusEl = document.createElement("div");
+    statusEl.className = "status-live";
+    statusEl.setAttribute("dir", "auto");
+    transcriptEl().appendChild(statusEl);
+  }
+  statusEl.textContent = msg;
+  transcriptEl().scrollTop = transcriptEl().scrollHeight;
+};
+const clearStatus = () => {
+  if (statusEl?.isConnected) statusEl.remove();
+  transcriptEl().querySelectorAll(".status-live").forEach(n => n.remove());
+  statusEl = null;
 };
 
 async function renderSessions() {
@@ -74,24 +106,37 @@ $("onboard-skip").addEventListener("click", async () => {
 async function pickFolder(which: "input" | "output") {
   const title = which === "input" ? "اختر مجلد الملفات" : "اختر مجلد الحفظ";
   const p = await invoke<string | null>("pick_folder", { title });
-  if (p) { $(`${which}-folder`).value = p; const st = await load(); st.folders[which] = p; await save(st); }
+  if (p) {
+    $(`${which}-folder`).value = p;
+    const st = await load(); st.folders[which] = p; await save(st);
+    if (which === "output") {
+      const hint = document.getElementById("output-hint"); if (hint) hint.textContent = "الحفظ: " + p;
+    }
+  }
 }
 
 async function runJob() {
-  const input = ($("input-folder") as HTMLInputElement).value;
-  const output = ($("output-folder") as HTMLInputElement).value;
+  const input = ($("input-folder") as HTMLInputElement).value.trim();
+  let output = ($("output-folder") as HTMLInputElement).value.trim();
   const task = ($("task") as HTMLSelectElement).value;
   const taskText = ($("task-text") as unknown as HTMLTextAreaElement).value.trim();
   const stampText = ($("stamp-text") as HTMLInputElement).value.trim();
 
-  if (task !== "bootstrap" && !taskText && task !== "stamp") {
-    out("اوصف المطلوب في خانة الوصف أولًا."); return;
-  }
   if (task === "stamp") {
-    if (!stampText) { out("اكتب نص الختم أولًا."); return; }
-    // the confirmation dialog is enforced SERVER-SIDE in run_job — cannot be skipped
+    if (!stampText) { out("اكتب نص الختم أولاً."); return; }
+    if (!input) { out("اختر مجلد ملفات PDF للختم."); return; }
+    // the confirmation dialog is enforced SERVER-SIDE in run_job → cannot be skipped
+  } else if (task === "bootstrap") {
+    if (!input) { out("اختر مجلد الملفات لتعلّم الأسلوب منه."); return; }
+  } else if (!taskText) {
+    out("اكتب طلبك أولاً."); return;
   }
-  if (!input || !output) { out("الرجاء اختيار مجلد الملفات ومجلد الحفظ."); return; }
+
+  if (!output) {
+    output = await invoke<string>("default_output_folder");
+    ($("output-folder") as HTMLInputElement).value = output;
+    const st = await load(); st.folders.output = output; await save(st);
+  }
 
   SETTINGS = await load();
   if (task !== "bootstrap" && !activeProvider(SETTINGS).verified && activeProvider(SETTINGS).apiKey.trim()) {
@@ -106,12 +151,12 @@ async function runJob() {
   }
 
   $("run").disabled = true;
-  out("جارٍ العمل…");
-  const step = (m: string) => out(m, "step");
+  out(taskText || (task === "bootstrap" ? "تعلّم أسلوب المؤسسة" : "مهمة جديدة"), "user-msg");
+  setStatus("جارٍ العمل…");
   // live progress streamed from the core (role start, tool calls, verdicts)
   const unlisten = await listen<ProgressEvent>("forge-progress", e => {
     const line = describeProgress(e.payload);
-    if (line) step(line);
+    if (line) setStatus(line);
   });
   try {
     const res = await invoke<any>("run_job", {
@@ -119,11 +164,12 @@ async function runJob() {
       taskText: task === "stamp" ? stampText : taskText,
       baseUrl: prov.baseUrl, model: prov.model, apiKey: prov.apiKey.trim(),
     });
-    out((res.ok === false ? "⚠️ " : "✅ ") + res.message);
-    out("📁 " + res.folder, "path-line");
-    (res.files ?? []).forEach((f: string) => out("   • " + f));
-    if (res.raw?.review) out("ملاحظات المراجع: " + res.raw.review);
-    if (res.profile) await renderSamplePane(document.getElementById("transcript")!, res.profile);
+    clearStatus();
+    addLine((res.ok === false ? "⚠️ " : "✅ ") + res.message, res.ok === false ? "line warn" : "line ok");
+    addLine("📁 " + res.folder, "path-line");
+    (res.files ?? []).forEach((f: string) => addLine("   • " + f, "line file"));
+    if (res.raw?.review && res.ok === false) addLine("ملاحظات المراجع: " + res.raw.review, "line mutedline");
+    if (res.profile) await renderSamplePane(transcriptEl(), res.profile);
     SETTINGS = await addSession({
       id: crypto.randomUUID(), date: new Date().toLocaleString("ar"),
       task: task === "stamp" ? `ختم: ${stampText}` : taskText || task,
@@ -131,8 +177,10 @@ async function runJob() {
     });
     await renderSessions();
   } catch (e) {
-    out("❌ " + String(e));
+    clearStatus();
+    addLine("❌ " + String(e), "line err");
   } finally {
+    clearStatus();
     unlisten();
     $("run").disabled = false;
   }
@@ -154,14 +202,18 @@ const baseName = (p?: string) => (p ?? "").split(/[\\/]/).pop() ?? "";
 function describeProgress(e: ProgressEvent): string | null {
   const who = ROLE_NAME[e.role ?? ""] ?? e.name ?? "";
   switch (e.type) {
-    case "workspace": return `📂 نُسخت ${e.copied ?? 0} ملفات إلى مجلد الحفظ — لن تُعدَّل ملفاتك الأصلية.`;
-    case "skills": return `   📚 ${who} فعّل المهارات: ${(e.skills ?? []).join("، ")}`;
-    case "rate_wait": return `   ⏳ وصلنا حد الاستخدام المجاني بالدقيقة — ننتظر ${e.seconds ?? ""} ثانية ثم نكمل تلقائيًا…`;
-    case "role_start": return `${ROLE_ICON[e.role ?? ""] ?? "•"} ${who} بدأ العمل…`;
-    case "tool": return `   ${who} ${TOOL_VERB[e.tool ?? ""] ?? e.tool} ${baseName(e.target)}`.trimEnd();
-    case "tool_error": return `   ⚠️ ${who}: ${e.error ?? "فشلت الأداة"}`;
+    case "workspace": return `📂 نُسخت ${e.copied ?? 0} ملفات إلى مجلد العمل…`;
+    case "skills": return `${who}: فعّل مهارات ${ (e.skills ?? []).join("، ") }`;
+    case "rate_wait": return `⏳ انتظار ${e.seconds ?? ""}ث بسبب حد الاستخدام…`;
+    case "role_start": return `${ROLE_ICON[e.role ?? ""] ?? "•"} ${who} يعمل…`;
+    case "tool": {
+      const target = baseName(e.target);
+      const verb = TOOL_VERB[e.tool ?? ""] ?? e.tool ?? "يعمل";
+      return target ? `${who}: ${verb} ${target}` : `${who}: ${verb}…`;
+    }
+    case "tool_error": return `⚠️ ${who}: ${e.error ?? "خلل بسيط"}`;
     case "verdict": return e.approved === true ? "✅ المراجع اعتمد النتيجة."
-      : e.approved === false ? `↩️ المراجع طلب تصحيحًا (الجولة ${e.round}).` : "❔ لم يُصدر المراجع حكمًا واضحًا.";
+      : e.approved === false ? `🔁 المراجع طلب تعديلات (جولة ${e.round})…` : "⏸ المراجع لم يصدر حكمًا واضحًا.";
     default: return null;
   }
 }
@@ -175,7 +227,18 @@ $("pick-input").addEventListener("click", () => pickFolder("input"));
 $("pick-output").addEventListener("click", () => pickFolder("output"));
 $("run").addEventListener("click", runJob);
 $("task").addEventListener("change", updateTaskFields);
-$("new-session").addEventListener("click", () => { $("transcript").innerHTML = ""; $("task-text").value = ""; });
+document.getElementById("toggle-options")!.addEventListener("click", () => {
+  const d = document.getElementById("options") as HTMLDetailsElement;
+  d.open = !d.open;
+});
+($("task-text") as unknown as HTMLTextAreaElement).addEventListener("keydown", (e: KeyboardEvent) => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); runJob(); }
+});
+$("new-session").addEventListener("click", () => {
+  $("transcript").innerHTML = `<div class="empty-chat"><h1>بمَ نخدمك اليوم؟</h1><p>اكتب طلبك بشكل طبيعي. إن احتجت ملفات موجودة أو مجلد حفظ محدد، افتح الخيارات.</p></div>`;
+  $("task-text").value = "";
+  statusEl = null;
+});
 
 // sidebar footer navigation
 function switchTab(t: "work" | "settings") {
@@ -191,6 +254,20 @@ document.getElementById("tab-work")!.addEventListener("click", () => switchTab("
 (async () => {
   const st = await firstRunCheck();
   if (st.folders.input) ($("input-folder") as HTMLInputElement).value = st.folders.input;
-  if (st.folders.output) ($("output-folder") as HTMLInputElement).value = st.folders.output;
+  if (st.folders.output) {
+    ($("output-folder") as HTMLInputElement).value = st.folders.output;
+  } else {
+    try {
+      const def = await invoke<string>("default_output_folder");
+      ($("output-folder") as HTMLInputElement).value = def;
+      st.folders.output = def; await save(st);
+    } catch { /* keep empty; runJob will fill it */ }
+  }
+  const hint = document.getElementById("output-hint");
+  if (hint) {
+    const v = ($("output-folder") as HTMLInputElement).value;
+    hint.textContent = v ? "الحفظ: " + v : "";
+  }
   await renderSessions();
+  portableBanner($("portable-banner"));
 })();

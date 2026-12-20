@@ -4,6 +4,7 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 pub mod settings;
+pub mod portable;
 
 fn python(app: &tauri::AppHandle) -> String {
     // 1. explicit override  2. bundled runtime (installer)  3. system python
@@ -130,6 +131,21 @@ async fn run_job(
     .map_err(|e| e.to_string())?
 }
 
+fn default_output_dir() -> String {
+    if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")) {
+        let p = std::path::PathBuf::from(home).join("Desktop").join("DocForge");
+        return p.to_string_lossy().into_owned();
+    }
+    std::env::temp_dir().join("DocForge").to_string_lossy().into_owned()
+}
+
+#[tauri::command]
+async fn default_output_folder() -> Result<String, String> {
+    let p = default_output_dir();
+    let _ = std::fs::create_dir_all(&p);
+    Ok(p)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_job_blocking(
     app: tauri::AppHandle,
@@ -141,6 +157,7 @@ fn run_job_blocking(
     model: String,
     api_key: String,
 ) -> Result<serde_json::Value, String> {
+    let output_folder = if output_folder.trim().is_empty() { default_output_dir() } else { output_folder };
     let _ = std::fs::create_dir_all(&output_folder);
 
     let r = match task.as_str() {
@@ -173,10 +190,13 @@ fn run_job_blocking(
         // create/edit: full agent pipeline (المخطط → الكاتب → المراجع)
         _ => {
             // agents work on COPIES in the output folder; the input folder is never edited
-            let spec = serde_json::json!({
-                "task": task_text, "workdir": output_folder, "source": input_folder,
-                "base_url": base_url, "model": model
+            let source = if input_folder.trim().is_empty() { None } else { Some(input_folder.clone()) };
+            let mut spec = serde_json::json!({
+                "task": task_text, "workdir": output_folder, "base_url": base_url, "model": model
             });
+            if let Some(src) = source {
+                spec["source"] = serde_json::Value::String(src);
+            }
             let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_nanos()).unwrap_or(0);
             let spec_path = std::env::temp_dir()
@@ -231,8 +251,9 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![pick_folder, run_job, capture_forms, check_provider,
-            settings::save_settings, settings::load_settings])
+        .invoke_handler(tauri::generate_handler![pick_folder, run_job, capture_forms, check_provider, default_output_folder,
+            settings::save_settings, settings::load_settings,
+            portable::portable_status, portable::create_shortcuts, portable::remove_shortcuts])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

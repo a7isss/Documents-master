@@ -66,16 +66,41 @@ button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); color: var(--accent-ink); border: none; font-weight: 700; align-self: flex-start; }
 button.primary:disabled { opacity: 0.6; cursor: wait; }
 
-/* transcript */
-#transcript { margin-top: 16px; display: flex; flex-direction: column; gap: 6px; padding-bottom: 30px; }
-.line { font-size: 0.9rem; }
+/* chat / transcript */
+#transcript { flex: 1; min-height: 180px; margin: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 0 16px; overflow-y: auto; }
+.empty-chat { margin: auto; text-align: center; color: var(--muted); padding: 40px 16px; }
+.empty-chat h1 { color: var(--ink); font-size: 1.7rem; margin: 0 0 8px; }
+.empty-chat p { margin: 0; }
+.line { font-size: 0.95rem; line-height: 1.6; }
 .step { font-size: 0.85rem; color: var(--muted); }
+.user-msg { align-self: flex-start; background: #f5f5f4; border: 1px solid var(--border); padding: 10px 14px; border-radius: 14px; max-width: 85%; white-space: pre-wrap; }
+.status-live { font-size: 0.9rem; color: #0f766e; background: #f0fdfa; border: 1px solid #99f6e4; padding: 10px 14px; border-radius: 12px; }
+.line.ok { color: #065f46; font-weight: 600; }
+.line.err { color: #991b1b; }
+.line.warn { color: #92400e; }
+.line.file { color: var(--muted); font-size: 0.88rem; }
+.mutedline { color: var(--muted); }
 .path-line {
   /* Consolas has no Arabic glyphs, so Arabic folder names fall back to Segoe UI and stay joined */
   font-family: Consolas, "Segoe UI", Tahoma, sans-serif; direction: ltr; text-align: left;
   background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;
   padding: 10px 12px; border-radius: 10px; word-break: break-all; font-weight: 600;
 }
+
+/* composer */
+.composer { border-top: 1px solid var(--border); padding: 14px 0 8px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); position: sticky; bottom: 0; }
+.composer textarea { width: 100%; resize: vertical; min-height: 56px; padding: 14px; font: inherit; font-size: 1rem; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
+.composer-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ghost-btn { background: transparent; border: 1px solid transparent; color: var(--muted); padding: 8px 10px; border-radius: 10px; cursor: pointer; font: inherit; }
+.ghost-btn:hover { background: #f5f5f4; color: var(--ink); }
+.small { font-size: 0.8rem; }
+.muted { color: var(--muted); }
+.options { border: 1px solid var(--border); border-radius: 12px; background: #fff; padding: 0; }
+.options summary { cursor: pointer; padding: 10px 14px; color: var(--muted); font-size: 0.9rem; user-select: none; }
+.options[open] summary { border-bottom: 1px solid var(--border); }
+.options-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+#page-work { display: flex; flex-direction: column; }
+
 
 /* onboarding */
 #onboard {
@@ -144,3 +169,10 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .field-row code { direction: ltr; display: inline-block; background: #f5f5f4; padding: 1px 6px; border-radius: 6px; margin-inline-end: 6px; }
 .tag { font-size: 0.72rem; background: #ecfdf5; color: #065f46; border-radius: 6px; padding: 1px 8px; margin-inline-start: 6px; }
 .tag.req { background: #fef3c7; color: #92400e; }
+
+/* portable build: shortcut offer */
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between;
+  background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: .92rem; }
+.banner[hidden] { display: none; }
+.banner-actions { display: flex; gap: 8px; }
+.muted { color: var(--muted); font-size: .88rem; }

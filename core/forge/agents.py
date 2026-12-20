@@ -351,8 +351,13 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
     if history:
         messages += history
     files = workspace_listing(workdir)
-    messages.append({"role": "user", "content": user_task +
-                     "\n\nالملفات في مجلد العمل (استخدم هذه المسارات النسبية كما هي):\n" + files})
+    files_note = files if files != "(���� 埩�)" else "(لا توجد ملفات — أنشئ المخرجات المطلوبة من الصفر حسب الطلب.)"
+    user_msg = user_task
+    if files != "(���� 埩�)":
+        user_msg += "\n\nالملفات في مجلد العمل (استعمل هذه الأسماء بالضبط عند القراءة/التعديل):\n" + files_note
+    else:
+        user_msg += "\n\nمجلد العمل فارغ. أنشئ الملفات المطلوبة مباشرة في مجلد العمل."
+    messages.append({"role": "user", "content": user_msg})
     transcript, final, errors_in_row, nudged = [], None, 0, False
     emit({"type": "role_start", "role": role_key, "name": role["name"]})
     if loaded:
