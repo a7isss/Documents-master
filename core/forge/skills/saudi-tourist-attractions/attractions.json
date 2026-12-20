@@ -1,0 +1,244 @@
+{
+  "regions": [
+    {
+      "name_ar": "منطقة مكة المكرمة",
+      "name_en": "Makkah Region",
+      "visitation_rank": 1,
+      "estimated_visitors": "37M",
+      "attractions": [
+        {
+          "name_ar": "المسجد الحرام والكعبة المشرفة",
+          "name_en": "Masjid al-Haram & Kaaba",
+          "type": "religious",
+          "lat": 21.4225,
+          "lon": 39.8262,
+          "description": "القلب الروحي الإسلامي وأعظم المعالم المقدسة."
+        },
+        {
+          "name_ar": "جبل النور (غار حراء)",
+          "name_en": "Jabal al-Nour (Cave of Hira)",
+          "type": "heritage",
+          "lat": 21.4572,
+          "lon": 39.8550,
+          "description": "الجبل التاريخي الذي نزل فيه الوحي لأول مرة على النبي محمد صلى الله عليه وسلم."
+        },
+        {
+          "name_ar": "جدة التاريخية (البلد)",
+          "name_en": "Historic Jeddah (Al-Balad)",
+          "type": "heritage",
+          "lat": 21.4858,
+          "lon": 39.1925,
+          "description": "موقع تراث عالمي مسجل في اليونسكو يتميز بالعمارة التقليدية والرواشين."
+        },
+        {
+          "name_ar": "مرتفعات الهدا والشفا",
+          "name_en": "Al Hada & Al Shafa Mountains",
+          "type": "nature",
+          "lat": 21.3789,
+          "lon": 40.2814,
+          "description": "منتجعات جبلية باردة ومزارع للورد الطائفي والفواكه في الطائف."
+        }
+      ]
+    },
+    {
+      "name_ar": "منطقة المدينة المنورة",
+      "name_en": "Madinah Region",
+      "visitation_rank": 5,
+      "estimated_visitors": "6M",
+      "attractions": [
+        {
+          "name_ar": "المسجد النبوي الشريف",
+          "name_en": "Al-Masjid an-Nabawi",
+          "type": "religious",
+          "lat": 24.4672,
+          "lon": 39.6111,
+          "description": "مسجد النبي محمد صلى الله عليه وسلم وثاني أطهر بقاع الأرض."
+        },
+        {
+          "name_ar": "مسجد قباء",
+          "name_en": "Quba Mosque",
+          "type": "religious",
+          "lat": 24.4391,
+          "lon": 39.6178,
+          "description": "أول مسجد أسس في الإسلام."
+        },
+        {
+          "name_ar": "الحِجر (مدائن صالح)",
+          "name_en": "Hegra (Madain Salih)",
+          "type": "heritage",
+          "lat": 26.7916,
+          "lon": 37.9534,
+          "description": "أول موقع مسجل في اليونسكو في المملكة يضم مقابر نبطية منحوتة في الصخور."
+        },
+        {
+          "name_ar": "صخرة الفيل (جبل الفيل)",
+          "name_en": "Elephant Rock (Jabal AlFil)",
+          "type": "nature",
+          "lat": 26.6533,
+          "lon": 37.9228,
+          "description": "تشكيل صخري طبيعي فريد على شكل فيل ضخم في العلا."
+        },
+        {
+          "name_ar": "بلدة العلا القديمة وددان",
+          "name_en": "AlUla Old Town & Dadan",
+          "type": "heritage",
+          "lat": 26.6170,
+          "lon": 37.9170,
+          "description": "أطلال أثرية تاريخية وحصون تعود للممالك العربية القديمة."
+        }
+      ]
+    },
+    {
+      "name_ar": "منطقة الرياض",
+      "name_en": "Riyadh Region",
+      "visitation_rank": 2,
+      "estimated_visitors": "16M",
+      "attractions": [
+        {
+          "name_ar": "حي الطريف بالدرعية",
+          "name_en": "At-Turaif District, Diriyah",
+          "type": "heritage",
+          "lat": 24.7333,
+          "lon": 46.5756,
+          "description": "موقع تراث عالمي مسجل في اليونسكو ومولد الدولة السعودية الأولى."
+        },
+        {
+          "name_ar": "حافة العالم (جبل فِهرين)",
+          "name_en": "Edge of the World (Jebel Fihrayn)",
+          "type": "nature",
+          "lat": 24.9570,
+          "lon": 46.2280,
+          "description": "جرف صخري دراماتيكي مذهل مطل على وادي صحراوي مترامي الأطراف."
+        },
+        {
+          "name_ar": "برج المملكة وبوليفارد سيتي",
+          "name_en": "Kingdom Centre & Boulevard City",
+          "type": "entertainment",
+          "lat": 24.7116,
+          "lon": 46.6745,
+          "description": "أيقونة معمارية حديثة ومراكز الترفيه الكبرى ضمن موسم الرياض."
+        }
+      ]
+    },
+    {
+      "name_ar": "المنطقة الشرقية",
+      "name_en": "Eastern Province",
+      "visitation_rank": 3,
+      "estimated_visitors": "14M",
+      "attractions": [
+        {
+          "name_ar": "واحة الأحساء",
+          "name_en": "Al-Ahsa Oasis",
+          "type": "heritage",
+          "lat": 25.4020,
+          "lon": 49.6300,
+          "description": "أكبر واحة نخيل طبيعية في العالم وموقع تراث عالمي في اليونسكو."
+        },
+        {
+          "name_ar": "مركز إثرا (الثقافي العالمي)",
+          "name_en": "Ithra (Dhahran)",
+          "type": "entertainment",
+          "lat": 26.3040,
+          "lon": 50.1640,
+          "description": "معلم ثقافي رائد يضم متحفاً، مكتبة، ومعارض تفاعلية في الظهران."
+        },
+        {
+          "name_ar": "شاطئ نصف القمر وجزيرة المرجان",
+          "name_en": "Half Moon Bay & Al Marjan Island",
+          "type": "coastal",
+          "lat": 26.2571,
+          "lon": 50.1136,
+          "description": "وجهات ساحلية وترفيهية خلابة على الخليج العربي."
+        }
+      ]
+    },
+    {
+      "name_ar": "منطقة عسير",
+      "name_en": "Asir Region",
+      "visitation_rank": 4,
+      "estimated_visitors": "6.2M",
+      "attractions": [
+        {
+          "name_ar": "جبل سوداء",
+          "name_en": "Jabal Soudah",
+          "type": "nature",
+          "lat": 18.2667,
+          "lon": 42.3683,
+          "description": "أعلى قمة جبلية في المملكة العربية السعودية (3,015 متر)."
+        },
+        {
+          "name_ar": "قرية رجال ألمع التراثية",
+          "name_en": "Rijal Almaa Heritage Village",
+          "type": "heritage",
+          "lat": 18.2126,
+          "lon": 42.2736,
+          "description": "قرية حجرية تاريخية ذات عمارة ملونة فريدة من نوعها."
+        },
+        {
+          "name_ar": "قرية الحبلة المعلقة",
+          "name_en": "Habala Heritage Village",
+          "type": "heritage",
+          "lat": 18.0381,
+          "lon": 42.8727,
+          "description": "قرية تراثية تقع على حافة جرف صخري عمودي."
+        }
+      ]
+    },
+    {
+      "name_ar": "منطقة تبوك",
+      "name_en": "Tabuk Region",
+      "visitation_rank": 6,
+      "estimated_visitors": "3M",
+      "attractions": [
+        {
+          "name_ar": "وادي الديسة",
+          "name_en": "Wadi Al Disah",
+          "type": "nature",
+          "lat": 27.6311,
+          "lon": 36.5494,
+          "description": "وادي ساحر يجمع بين الجبال الصخرية العالية وأشجار النخيل والعيون العذبة."
+        },
+        {
+          "name_ar": "جبل اللوز ومقابر مديان",
+          "name_en": "Jabal al-Lawz & Magha’er Shuaib",
+          "type": "nature",
+          "lat": 28.6583,
+          "lon": 35.5186,
+          "description": "قمة جبلية تشهد تساقط الثلوج شتاءً، ومقابر أثرية محفورة في الصخر."
+        }
+      ]
+    },
+    {
+      "name_ar": "منطقة الجوف",
+      "name_en": "Al Jouf Region",
+      "visitation_rank": 7,
+      "estimated_visitors": "2M",
+      "attractions": [
+        {
+          "name_ar": "قلعة مارد ومسجد عمر بن الخطاب",
+          "name_en": "Marid Castle & Umar Mosque",
+          "type": "heritage",
+          "lat": 29.8120,
+          "lon": 39.8670,
+          "description": "معالم تاريخية عريقة في دومة الجندل."
+        }
+      ]
+    },
+    {
+      "name_ar": "منطقة جازان",
+      "name_en": "Jazan Region",
+      "visitation_rank": 8,
+      "estimated_visitors": "2.5M",
+      "attractions": [
+        {
+          "name_ar": "جزر فرسان",
+          "name_en": "Farasan Islands",
+          "type": "coastal",
+          "lat": 16.8175,
+          "lon": 42.0106,
+          "description": "أرخبيل مرجاني خلاب في البحر الأحمر يضم محميات طبيعية وتنوع بحري فريد."
+        }
+      ]
+    }
+  ]
+}

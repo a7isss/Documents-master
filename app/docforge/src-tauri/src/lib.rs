@@ -47,13 +47,19 @@ const PROGRESS_PREFIX: &str = "@@forge ";
 /// Runs `python -m forge.cli <args>`. Progress lines the core writes on stderr
 /// (`@@forge {json}`) are forwarded live to the UI as `forge-progress` events.
 fn run_core(app: &tauri::AppHandle, args: &[&str], api_key: Option<&str>) -> Result<serde_json::Value, String> {
-    let mut child = Command::new(python(app))
-        .args(["-m", "forge.cli"])
+    let mut cmd = Command::new(python(app));
+    cmd.args(["-m", "forge.cli"])
         .args(args)
         .envs(core_env(app, api_key))
         .env("FORGE_PROGRESS", "1")
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW — never flash a terminal window
+    }
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("فشل تشغيل محرك الكاتب — تأكد من تثبيت بايثون: {e}"))?;
 

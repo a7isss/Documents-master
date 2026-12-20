@@ -8,10 +8,22 @@ import { load, save, Settings, hasKey } from "./settings";
 import { renderProviderSetup } from "./provider-setup";
 import { renderPortableCard } from "./portable";
 
-export async function renderSettings(container: HTMLElement) {
+export async function renderSettings(container: HTMLElement, onClose?: () => void) {
   const s = await load();
   if (hasKey(s) && !s.onboarded) { s.onboarded = true; await save(s); }
   container.innerHTML = "";
+
+  const hdr = document.createElement("div");
+  hdr.className = "page-header";
+  hdr.innerHTML = `
+    <div>
+      <h1>⚙️ الإعدادات</h1>
+      <p class="muted small">إعداد مزوّد الذكاء الاصطناعي والمجلدات والخيارات الافتراضية.</p>
+    </div>
+    <button type="button" class="close-page-btn" id="settings-close-btn" title="إغلاق (Esc)">✕ إغلاق</button>
+  `;
+  hdr.querySelector("#settings-close-btn")!.addEventListener("click", () => onClose?.());
+  container.appendChild(hdr);
 
   const sec = (title: string) => {
     const el = document.createElement("section");

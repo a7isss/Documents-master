@@ -41,8 +41,27 @@ const QUICK_QUERIES = [
   { label: "كتابة وتحرير", q: "writing" },
 ];
 
-export async function renderSkillsPage(container: HTMLElement) {
-  container.innerHTML = `<div class="skills-loading muted">جارٍ تحميل المهارات…</div>`;
+export async function renderSkillsPage(container: HTMLElement, onClose?: () => void) {
+  const mkHeader = () => {
+    const hdr = document.createElement("div");
+    hdr.className = "page-header";
+    hdr.innerHTML = `
+      <div>
+        <h1>🧩 المهارات</h1>
+        <p class="muted small">تحكّم بالمهارات المفعّلة، ثبّت مهارات جديدة من skills.sh، أو أضف مهارات مؤسستك.</p>
+      </div>
+      <button type="button" class="close-page-btn" id="skills-close-btn" title="إغلاق (Esc)">✕ إغلاق</button>
+    `;
+    hdr.querySelector("#skills-close-btn")!.addEventListener("click", () => onClose?.());
+    return hdr;
+  };
+
+  container.innerHTML = "";
+  container.appendChild(mkHeader());
+  const loadingEl = document.createElement("div");
+  loadingEl.className = "skills-loading muted";
+  loadingEl.textContent = "جارٍ تحميل المهارات…";
+  container.appendChild(loadingEl);
   const settings = await load();
   const disabled = new Set(settings.skills?.disabled ?? []);
 
@@ -57,6 +76,16 @@ export async function renderSkillsPage(container: HTMLElement) {
   }
 
   container.innerHTML = "";
+  container.appendChild(mkHeader());
+  const noticeEl = document.createElement("div");
+  noticeEl.className = "inline-notice";
+  noticeEl.hidden = true;
+  container.appendChild(noticeEl);
+  const showNotice = (msg: string, isErr = false) => {
+    noticeEl.hidden = false;
+    noticeEl.className = `inline-notice ${isErr ? "err" : "ok"}`;
+    noticeEl.textContent = msg;
+  };
 
   // --- Card 1: Installed Skills (Enable / Disable) ---
   const installedCard = document.createElement("section");
@@ -130,14 +159,14 @@ export async function renderSkillsPage(container: HTMLElement) {
           const st = await load();
           st.skills = { disabled: (st.skills?.disabled ?? []).filter(x => x !== sk.name) };
           await save(st);
-          await renderSkillsPage(container);
+          await renderSkillsPage(container, onClose);
         } else {
-          alert(res.error ?? "تعذّر حذف المهارة");
+          showNotice(res.error ?? "تعذّر حذف المهارة", true);
           delBtn.disabled = false;
           delBtn.textContent = "حذف";
         }
       } catch (e) {
-        alert(String(e));
+        showNotice(String(e), true);
         delBtn.disabled = false;
         delBtn.textContent = "حذف";
       }
@@ -227,14 +256,14 @@ export async function renderSkillsPage(container: HTMLElement) {
             if (ir.ok) {
               instBtn.textContent = "✓ مثبّتة";
               instBtn.classList.remove("primary");
-              await renderSkillsPage(container);
+              await renderSkillsPage(container, onClose);
             } else {
-              alert(ir.error ?? "تعذّر تثبيت المهارة");
+              showNotice(ir.error ?? "تعذّر تثبيت المهارة", true);
               instBtn.disabled = false;
               instBtn.textContent = "تثبيت";
             }
           } catch (e) {
-            alert(String(e));
+            showNotice(String(e), true);
             instBtn.disabled = false;
             instBtn.textContent = "تثبيت";
           }
@@ -317,7 +346,7 @@ export async function renderSkillsPage(container: HTMLElement) {
       if (res.cancelled) {
         importMsg.textContent = "";
       } else if (res.ok) {
-        await renderSkillsPage(container);
+        await renderSkillsPage(container, onClose);
       } else {
         importMsg.textContent = res.error ?? "تعذّر استيراد الملف";
       }
@@ -348,7 +377,7 @@ export async function renderSkillsPage(container: HTMLElement) {
         spec: { name, title: title || name, when: when || title || name, body, triggers },
       });
       if (res.ok) {
-        await renderSkillsPage(container);
+        await renderSkillsPage(container, onClose);
       } else {
         createMsg.textContent = res.error ?? "تعذّر حفظ المهارة";
       }

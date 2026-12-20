@@ -244,19 +244,30 @@ $("new-session").addEventListener("click", () => {
 });
 
 // sidebar footer navigation
+let currentTab: "work" | "skills" | "settings" = "work";
 function switchTab(t: "work" | "skills" | "settings") {
+  currentTab = t;
   const work = document.getElementById("page-work")!;
   const skills = document.getElementById("page-skills")!;
   const set = document.getElementById("page-settings")!;
   work.hidden = t !== "work";
   skills.hidden = t !== "skills";
   set.hidden = t !== "settings";
-  if (t === "skills") renderSkillsPage(skills);
-  if (t === "settings") renderSettings(set);
+  document.getElementById("tab-work")!.classList.toggle("active", t === "work");
+  document.getElementById("tab-skills")!.classList.toggle("active", t === "skills");
+  document.getElementById("tab-settings")!.classList.toggle("active", t === "settings");
+  if (t === "skills") renderSkillsPage(skills, () => switchTab("work"));
+  if (t === "settings") renderSettings(set, () => switchTab("work"));
 }
 document.getElementById("tab-settings")!.addEventListener("click", () => switchTab("settings"));
 document.getElementById("tab-skills")!.addEventListener("click", () => switchTab("skills"));
 document.getElementById("tab-work")!.addEventListener("click", () => switchTab("work"));
+document.getElementById("tab-work")!.classList.add("active");
+document.addEventListener("keydown", (e: KeyboardEvent) => {
+  if (e.key === "Escape" && currentTab !== "work") {
+    switchTab("work");
+  }
+});
 
 (async () => {
   const st = await firstRunCheck();

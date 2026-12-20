@@ -35,8 +35,14 @@ body {
 .session-item .t { font-size: 0.85rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-item .d { font-size: 0.72rem; color: var(--muted); }
 .session-item .ok-badge { font-size: 0.7rem; }
-.sidebar-footer { border-top: 1px solid var(--border); padding-top: 8px; }
-.link-btn { border: none; background: transparent; cursor: pointer; font: inherit; color: var(--muted); padding: 6px; }
+.sidebar-footer { border-top: 1px solid var(--border); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.link-btn {
+  border: none; background: transparent; cursor: pointer; font: inherit; color: var(--muted);
+  padding: 8px 10px; border-radius: 10px; text-align: start; font-weight: 500;
+  transition: background .12s ease, color .12s ease;
+}
+.link-btn:hover { background: #e7e5e4; color: var(--ink); }
+.link-btn.active { background: #ccfbf1; color: #0f766e; font-weight: 700; }
 
 /* ---------- main work area ---------- */
 main { flex: 1; height: 100vh; overflow-y: auto; padding: 22px 26px; max-width: none; }
@@ -176,6 +182,26 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 .banner[hidden] { display: none; }
 .banner-actions { display: flex; gap: 8px; }
 .muted { color: var(--muted); font-size: .88rem; }
+
+/* sticky page header with close button (Skills & Settings) */
+.page-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  position: sticky; top: -22px; z-index: 10;
+  background: var(--bg); padding: 14px 0 12px; margin: -14px 0 2px;
+  border-bottom: 1px solid var(--border);
+}
+.page-header h1 { margin: 0; font-size: 1.3rem; }
+.page-header p { margin: 2px 0 0; }
+.close-page-btn {
+  padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border);
+  background: #fff; color: var(--ink); font-weight: 600; cursor: pointer;
+}
+.close-page-btn:hover { border-color: var(--accent); background: #f0fdfa; color: #0f766e; }
+.inline-notice {
+  padding: 10px 14px; border-radius: 10px; font-size: 0.9rem; font-weight: 500;
+}
+.inline-notice.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+.inline-notice.err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
 
 /* skills page */
 #page-skills { display: flex; flex-direction: column; gap: 16px; }

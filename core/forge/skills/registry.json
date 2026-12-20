@@ -1,147 +1,465 @@
 {
   "_doc": "Skill registry for الكاتب agents. Each skill: when it applies (triggers/formats), which roles see it, and a short Arabic contract that is auto-injected into the role prompt when triggered. The full SKILL.md and its references load on demand through the `skill` tool. Keep contracts short: they are paid for on every model call.",
-  "budget": {"max_auto": 3, "contract_chars": 700, "skill_chars": 7000},
+  "budget": {
+    "max_auto": 3,
+    "contract_chars": 700,
+    "skill_chars": 7000
+  },
   "skills": [
     {
       "name": "arabic-rtl-fixer",
       "title": "سلامة العربية واتجاه RTL في Word وPowerPoint",
       "when": "أي تعديل أو فحص لملف docx/pptx فيه نص عربي أو مختلط عربي-إنجليزي",
-      "roles": ["writer", "reviewer"],
-      "formats": ["docx", "pptx"],
-      "triggers": ["rtl", "اتجاه", "يمين", "يسار", "محاذاة", "معكوس", "مقلوب", "الحروف", "bidi", "عربي", "عربية"],
+      "roles": [
+        "writer",
+        "reviewer"
+      ],
+      "formats": [
+        "docx",
+        "pptx"
+      ],
+      "triggers": [
+        "rtl",
+        "اتجاه",
+        "يمين",
+        "يسار",
+        "محاذاة",
+        "معكوس",
+        "مقلوب",
+        "الحروف",
+        "bidi",
+        "عربي",
+        "عربية"
+      ],
       "auto_formats": true,
-      "tools": ["rtl_audit", "rtl_repair"],
+      "tools": [
+        "rtl_audit",
+        "rtl_repair"
+      ],
       "contract": "اكتب العربية بترتيب يونيكود المنطقي ولا تعكس الحروف أو الكلمات، ولا تضف علامات اتجاه خفية (RLM/LRM/RLE…) — الاتجاه خاصية للفقرة/الشكل. افصل الإنجليزية الطويلة والروابط والأرقام المرجعية عن الجمل العربية. استخدم القوائم والترقيم الأصلية لا الرموز المكتوبة. بعد أي تعديل على docx/pptx عربي شغّل rtl_audit، وإن ظهرت أخطاء فشغّل rtl_repair ثم أعد الفحص.",
       "entry": "SKILL.md",
-      "references": ["references/unicode-and-writing.md", "references/documents-and-pdf.md", "references/presentations.md", "references/digital-formats.md", "references/qa.md"],
-      "source": {"repo": "ibadwi/arabic-rtl-fixer-ai-skill", "commit": "015b98f5434580ae439db5c30f1864b64085c872", "license": "MIT"}
+      "references": [
+        "references/unicode-and-writing.md",
+        "references/documents-and-pdf.md",
+        "references/presentations.md",
+        "references/digital-formats.md",
+        "references/qa.md"
+      ],
+      "source": {
+        "repo": "ibadwi/arabic-rtl-fixer-ai-skill",
+        "commit": "015b98f5434580ae439db5c30f1864b64085c872",
+        "license": "MIT"
+      }
     },
     {
       "name": "arabic-rtl-docs",
       "title": "قواعد Word للمستندات العربية (الطبقات الست)",
       "when": "خطاب أو تقرير عربي في Word تظهر فيه محاذاة يسارية أو جداول/قوائم معكوسة أو خط خاطئ أو فقدان الغامق والحجم",
-      "roles": ["writer", "reviewer"],
-      "formats": ["docx"],
-      "triggers": ["خطاب", "تقرير", "word", "وورد", "جدول معكوس", "الأعمدة", "قائمة", "تعداد", "خط", "الغامق", "محاذاة", "themefontlang"],
+      "roles": [
+        "writer",
+        "reviewer"
+      ],
+      "formats": [
+        "docx"
+      ],
+      "triggers": [
+        "خطاب",
+        "تقرير",
+        "word",
+        "وورد",
+        "جدول معكوس",
+        "الأعمدة",
+        "قائمة",
+        "تعداد",
+        "خط",
+        "الغامق",
+        "محاذاة",
+        "themefontlang"
+      ],
       "auto_formats": false,
-      "tools": ["rtl_audit", "rtl_repair"],
+      "tools": [
+        "rtl_audit",
+        "rtl_repair"
+      ],
       "contract": "في Word لا يكفي w:bidi وحده: الفقرة (bidi + محاذاة منطقية)، والنص (rtl + خط وحجم وغامق في خانة النص المعقد cs)، والجداول (bidiVisual)، والقوائم، والأنماط، وإعدادات لغة المستند كلها يجب أن تكون RTL. عند شكوى من محاذاة أو جدول معكوس افحص بـ rtl_audit وأصلح بـ rtl_repair بدل تعديل النص.",
       "entry": "SKILL.md",
-      "references": ["references/python-docx-template.md"],
-      "source": {"repo": "muhmoosa/claude-arabic-docs", "commit": "ff04eb56db89710c8b1b5e43543760a64884ec9e", "license": "MIT"}
+      "references": [
+        "references/python-docx-template.md"
+      ],
+      "source": {
+        "repo": "muhmoosa/claude-arabic-docs",
+        "commit": "ff04eb56db89710c8b1b5e43543760a64884ec9e",
+        "license": "MIT"
+      }
     },
     {
       "name": "arabic-word-production",
       "title": "ضوابط إنتاج وإصلاح مستندات Word العربية",
       "when": "إنشاء مستند Word عربي أو ثنائي اللغة أو إصلاح مستند يظهر بشكل مختلف في Word عن المعاينة",
-      "roles": ["planner", "writer", "reviewer"],
-      "formats": ["docx"],
-      "triggers": ["إنشاء", "أنشئ", "مستند جديد", "قالب", "إصلاح", "أصلح", "تالف", "لا يفتح", "ثنائي اللغة", "bilingual"],
+      "roles": [
+        "planner",
+        "writer",
+        "reviewer"
+      ],
+      "formats": [
+        "docx"
+      ],
+      "triggers": [
+        "إنشاء",
+        "أنشئ",
+        "مستند جديد",
+        "قالب",
+        "إصلاح",
+        "أصلح",
+        "تالف",
+        "لا يفتح",
+        "ثنائي اللغة",
+        "bilingual"
+      ],
       "auto_formats": false,
       "tools": [],
       "contract": "عامل ملف Word كحزمة OOXML: غيّر أقل قدر ممكن، وحافظ على الأنماط والترويسة والتذييل. لا تعتمد على المعاينة وحدها؛ الحكم هو سلوك Word. صنّف كل خلل (اتجاه، خط، لغة، ترقيم، جداول، أرقام) واذكره في التقرير مع ما أُصلح وما لم يُصلح.",
       "entry": "SKILL.md",
-      "references": ["references/guardrails.md", "references/error-taxonomy.md", "references/qa-and-performance.md"],
-      "source": {"repo": "Bannovich/arabic-word-production", "commit": "ce239c034c386deb5fcb4e253cdd400d7db66555", "license": "Apache-2.0"}
+      "references": [
+        "references/guardrails.md",
+        "references/error-taxonomy.md",
+        "references/qa-and-performance.md"
+      ],
+      "source": {
+        "repo": "Bannovich/arabic-word-production",
+        "commit": "ce239c034c386deb5fcb4e253cdd400d7db66555",
+        "license": "Apache-2.0"
+      }
     },
     {
       "name": "arabic-writing",
       "title": "الكتابة العربية الفصيحة الطبيعية",
       "when": "كتابة أو إعادة صياغة أو تلخيص أو ترجمة أي نص عربي داخل المستند",
-      "roles": ["writer", "reviewer"],
+      "roles": [
+        "writer",
+        "reviewer"
+      ],
       "formats": [],
-      "triggers": ["اكتب", "صياغة", "أعد صياغة", "صغ", "فقرة", "ملخص", "لخص", "حدّث", "حدث", "خطاب", "رسالة", "ترجم", "أسلوب", "لغة", "إملاء", "نحو", "تدقيق"],
+      "triggers": [
+        "اكتب",
+        "صياغة",
+        "أعد صياغة",
+        "صغ",
+        "فقرة",
+        "ملخص",
+        "لخص",
+        "حدّث",
+        "حدث",
+        "خطاب",
+        "رسالة",
+        "ترجم",
+        "أسلوب",
+        "لغة",
+        "إملاء",
+        "نحو",
+        "تدقيق"
+      ],
       "auto_formats": false,
       "tools": [],
       "contract": "اكتب بالعربية الفصحى المعاصرة بأسلوب المؤسسة الرسمي، وتجنّب الترجمة الحرفية (مثل «يلعب دورًا»، «قام بعمل»). راعِ الهمزات والتاء المربوطة والمطابقة في العدد والجنس، وعلامات الترقيم العربية (، ؛ ؟). التزم بمصطلحات glossary.json ولا تستبدلها بمرادفات.",
       "entry": "SKILL.md",
-      "references": ["references/orthography.md", "references/grammar.md", "references/register-and-style.md", "references/translationese.md", "references/collocations.md", "references/conventions.md"],
-      "source": {"repo": "ahmeddabak/claude-arabic-writing", "commit": "7001831e49a510f499a22368966fd14fc271b493", "license": "MIT"}
+      "references": [
+        "references/orthography.md",
+        "references/grammar.md",
+        "references/register-and-style.md",
+        "references/translationese.md",
+        "references/collocations.md",
+        "references/conventions.md"
+      ],
+      "source": {
+        "repo": "ahmeddabak/claude-arabic-writing",
+        "commit": "7001831e49a510f499a22368966fd14fc271b493",
+        "license": "MIT"
+      }
     },
     {
       "name": "numbers-dates-check",
       "title": "مراجعة الأرقام والتواريخ والمبالغ",
       "when": "مراجعة أي مخرَج فيه أرقام أو نسب أو مبالغ أو تواريخ أو مواد نظامية",
-      "roles": ["reviewer"],
+      "roles": [
+        "reviewer"
+      ],
       "formats": [],
-      "triggers": ["%", "نسبة", "مبلغ", "قيمة", "ريال", "درهم", "دينار", "جنيه", "تاريخ", "موعد", "مهلة", "مادة", "رقم", "عدد", "مليون", "ألف"],
+      "triggers": [
+        "%",
+        "نسبة",
+        "مبلغ",
+        "قيمة",
+        "ريال",
+        "درهم",
+        "دينار",
+        "جنيه",
+        "تاريخ",
+        "موعد",
+        "مهلة",
+        "مادة",
+        "رقم",
+        "عدد",
+        "مليون",
+        "ألف"
+      ],
       "auto_formats": false,
       "match_digits": true,
-      "tools": ["hijri"],
+      "tools": [
+        "hijri"
+      ],
       "contract": "راجع كل رقم وتاريخ في التعديل مرة مستقلة: طابِق القيمة الجديدة حرفيًا مع طلب المستخدم، وتأكد أن المجاميع والنسب المرتبطة ما زالت متسقة، وأن الرقم بالحروف (إن وجد) يطابق الرقم بالأرقام، وأن التاريخ الهجري يطابق الميلادي (بأداة hijri). أي عدم تطابق = تصحيح مطلوب.",
       "entry": "SKILL.md",
       "references": [],
-      "source": {"repo": "sboghossian/mini-claude-for-legal", "path": "skills/heuristic/heuristic-numbers-and-dates-double-check", "commit": "a3bdc4e807ada2afdcd2cdb83da50676bdbdc697", "license": "MIT"}
+      "source": {
+        "repo": "sboghossian/mini-claude-for-legal",
+        "path": "skills/heuristic/heuristic-numbers-and-dates-double-check",
+        "commit": "a3bdc4e807ada2afdcd2cdb83da50676bdbdc697",
+        "license": "MIT"
+      }
     },
     {
       "name": "translation-review-ar-en",
       "title": "مراجعة جودة الترجمة عربي ↔ إنجليزي",
       "when": "ترجمة نص أو مستند بين العربية والإنجليزية أو مراجعة ترجمة موجودة",
-      "roles": ["writer", "reviewer"],
+      "roles": [
+        "writer",
+        "reviewer"
+      ],
       "formats": [],
-      "triggers": ["ترجم", "ترجمة", "translate", "translation", "english", "الإنجليزية", "انجليزي", "إنجليزي", "ثنائي اللغة"],
+      "triggers": [
+        "ترجم",
+        "ترجمة",
+        "translate",
+        "translation",
+        "english",
+        "الإنجليزية",
+        "انجليزي",
+        "إنجليزي",
+        "ثنائي اللغة"
+      ],
       "auto_formats": false,
       "tools": [],
       "contract": "في الترجمة: انقل المعنى والمصطلح لا الكلمات؛ وحّد ترجمة كل مصطلح في المستند كله؛ لا تترجم أسماء الأعلام والجهات الرسمية إلا بصيغتها المعتمدة؛ طابِق الأرقام والتواريخ والمبالغ بين النصين؛ واجعل كل لغة في فقرة أو خلية مستقلة باتجاهها الصحيح.",
       "entry": "SKILL.md",
       "references": [],
-      "source": {"repo": "sboghossian/mini-claude-for-legal", "path": "skills/review/review-translation-quality-ar-en", "commit": "a3bdc4e807ada2afdcd2cdb83da50676bdbdc697", "license": "MIT"}
+      "source": {
+        "repo": "sboghossian/mini-claude-for-legal",
+        "path": "skills/review/review-translation-quality-ar-en",
+        "commit": "a3bdc4e807ada2afdcd2cdb83da50676bdbdc697",
+        "license": "MIT"
+      }
     },
     {
       "name": "xlsx-rtl",
       "title": "ملفات Excel العربية من اليمين لليسار",
       "when": "أي تعديل أو فحص لملف xlsx فيه أوراق أو عناوين أو قيم عربية",
-      "roles": ["planner", "writer", "reviewer"],
-      "formats": ["xlsx", "xlsm"],
-      "triggers": ["excel", "إكسل", "اكسل", "جدول", "ورقة", "خلية", "عمود", "صف", "معادلة", "مجموع"],
+      "roles": [
+        "planner",
+        "writer",
+        "reviewer"
+      ],
+      "formats": [
+        "xlsx",
+        "xlsm"
+      ],
+      "triggers": [
+        "excel",
+        "إكسل",
+        "اكسل",
+        "جدول",
+        "ورقة",
+        "خلية",
+        "عمود",
+        "صف",
+        "معادلة",
+        "مجموع"
+      ],
       "auto_formats": true,
-      "tools": ["hijri"],
+      "tools": [
+        "hijri"
+      ],
       "contract": "في Excel: عدّل الخلية المستهدفة فقط (ورقة وخلية: {sheet, cell, value}) ولا تكتب قيمة فوق معادلة. الأرقام تبقى أرقامًا بتنسيق العمود نفسه (نسبة، عملة، تاريخ). العمود A في الورقة العربية على اليمين — تحقّق بـ read أن القيمة في الصف والعمود الصحيحين، واذكر المجاميع التي ستتغير.",
       "entry": "SKILL.md",
       "references": [],
-      "source": {"repo": "a7isss/Documents-master", "license": "same as الكاتب", "note": "written for الكاتب"}
+      "source": {
+        "repo": "a7isss/Documents-master",
+        "license": "same as الكاتب",
+        "note": "written for الكاتب"
+      }
     },
     {
       "name": "hijri-dates",
       "title": "التواريخ الهجرية والميلادية",
       "when": "أي تاريخ هجري أو تاريخ مزدوج (هـ/م) أو تحويل بين التقويمين",
-      "roles": ["planner", "writer", "reviewer"],
+      "roles": [
+        "planner",
+        "writer",
+        "reviewer"
+      ],
       "formats": [],
-      "triggers": ["هـ", "هجري", "هجرية", "ميلادي", "الموافق", "رمضان", "شوال", "ذو الحجة", "محرم", "رجب", "شعبان", "جمادى", "ربيع", "صفر", "ذو القعدة", "hijri"],
+      "triggers": [
+        "هـ",
+        "هجري",
+        "هجرية",
+        "ميلادي",
+        "الموافق",
+        "رمضان",
+        "شوال",
+        "ذو الحجة",
+        "محرم",
+        "رجب",
+        "شعبان",
+        "جمادى",
+        "ربيع",
+        "صفر",
+        "ذو القعدة",
+        "hijri"
+      ],
       "auto_formats": false,
-      "tools": ["hijri"],
+      "tools": [
+        "hijri"
+      ],
       "contract": "لا تحوّل التواريخ من الذاكرة أبدًا: استخدم أداة hijri (تقويم أم القرى، 1343–1500هـ). في كل تاريخ مزدوج «…هـ الموافق …م» حوّل أحد الطرفين وتحقق من مطابقة الآخر. حافظ على نمط الكتابة الموجود في المستند (الأرقام، الفواصل، أسماء الأشهر).",
       "entry": "SKILL.md",
       "references": [],
-      "source": {"repo": "a7isss/Documents-master", "license": "same as الكاتب", "note": "written for الكاتب; uses hijridate (MIT)"}
+      "source": {
+        "repo": "a7isss/Documents-master",
+        "license": "same as الكاتب",
+        "note": "written for الكاتب; uses hijridate (MIT)"
+      }
     },
     {
       "name": "clinical-documentation-audit",
       "title": "تدقيق الضرورة الطبية والموافقات التأمينية (CCHI / Payer Audit)",
       "when": "مراجعة طلبات الموافقات المسبقة والمطالبات من منظور المدقّق التأميني (SI/IS و MN/AP واستثناءات CCHI)",
-      "roles": ["planner", "writer", "reviewer"],
+      "roles": [
+        "planner",
+        "writer",
+        "reviewer"
+      ],
       "formats": [],
-      "triggers": ["ضرورة طبية", "موافقة مسبقة", "موافقة طبية", "مطالبة", "تأمين طبي", "تأمين صحي", "استثناء", "cchi", "chi", "gms", "medical necessity", "pre-auth", "si/is", "mn/ap", "approval"],
+      "triggers": [
+        "ضرورة طبية",
+        "موافقة مسبقة",
+        "موافقة طبية",
+        "مطالبة",
+        "تأمين طبي",
+        "تأمين صحي",
+        "استثناء",
+        "cchi",
+        "chi",
+        "gms",
+        "medical necessity",
+        "pre-auth",
+        "si/is",
+        "mn/ap",
+        "approval"
+      ],
       "auto_formats": false,
       "tools": [],
       "contract": "في تدقيق الموافقات والضرورة الطبية (منظور المدقق): التزم بالوقائع الموثّقة فقط ولا تخترع علامات حيوية أو تحاليل أو تواريخ (الناقص = «غير موثّق»). صنّف الطلب (تنويم: SI+IS؛ عيادات خارجية: MN+AP) وافصل التغطية/الاستثناءات (CCHI) عن الضرورة الطبية. لا توافق على طلب عيادات خارجية فيه مؤشرات تصعيد طارئة، ولا تعتمد أيامًا أو جلسات أكثر من المطلوب. عند وجود فجوة حاسمة صُغ سؤالًا واحدًا فقط ≤40 كلمة ينتهي بـ «؟». حمّل SKILL.md والمراجع عند مراجعة الاستثناءات أو قواعد التدقيق.",
       "entry": "SKILL.md",
-      "references": ["references/cchi-controls-and-exclusions.md", "references/audit-checklist-and-lint.md"],
-      "source": {"repo": "a7isss/Documents-master", "license": "same as الكاتب", "note": "packaged from Instagram Master clinical documentation & CCHI medical-necessity audit"}
+      "references": [
+        "references/cchi-controls-and-exclusions.md",
+        "references/audit-checklist-and-lint.md"
+      ],
+      "source": {
+        "repo": "a7isss/Documents-master",
+        "license": "same as الكاتب",
+        "note": "packaged from Instagram Master clinical documentation & CCHI medical-necessity audit"
+      }
     },
     {
       "name": "clinical-documentation-integrity",
       "title": "سلامة التوثيق السريري (CDI — AHIMA / ACDIS / ACS / CBAHI)",
       "when": "مراجعة أو تحسين التوثيق السريري، ملخصات الخروج، كشف فجوات التخصيص التشخيصي (Specificity) ومعيار MEAT وACS 0001/0002، أو صياغة استفسارات الأطباء غير الموجهة (Compliant Queries)",
-      "roles": ["planner", "writer", "reviewer"],
+      "roles": [
+        "planner",
+        "writer",
+        "reviewer"
+      ],
       "formats": [],
-      "triggers": ["cdi", "توثيق سريري", "سلامة التوثيق", "فجوات التوثيق", "فجوة توثيق", "ملخص خروج", "تقرير طبي", "استفسار طبيب", "query", "meat", "poa", "cof", "acs", "ar-drg", "drg", "icd-10-am", "cbahi", "nphies", "ahima", "acdis", "تخصيص", "specificity", "clinical documentation", "discharge summary"],
+      "triggers": [
+        "cdi",
+        "توثيق سريري",
+        "سلامة التوثيق",
+        "فجوات التوثيق",
+        "فجوة توثيق",
+        "ملخص خروج",
+        "تقرير طبي",
+        "استفسار طبيب",
+        "query",
+        "meat",
+        "poa",
+        "cof",
+        "acs",
+        "ar-drg",
+        "drg",
+        "icd-10-am",
+        "cbahi",
+        "nphies",
+        "ahima",
+        "acdis",
+        "تخصيص",
+        "specificity",
+        "clinical documentation",
+        "discharge summary"
+      ],
       "auto_formats": false,
       "tools": [],
       "contract": "في سلامة التوثيق السريري (CDI): افحص السجل وفق خصائص AHIMA السبع (مقروء، موثوق، دقيق، مكتمل، متّسق، واضح، في الوقت المناسب)، وتأكد من وضوح التشخيص الأساسي (ACS 0001) والإضافي (ACS 0002 + MEAT) والتخصيص التشخيصي (الحدة، النوع، المرحلة، السببية، COF/POA) دون اختلاق أي بيانات. عند صياغة استفسار للطبيب (AHIMA/ACDIS): اعرض المؤشرات السريرية الموضوعية أولًا، واجعله غير موجّه تمامًا بعنوان وخيارات محايدة (تشمل «أخرى» و«غير محدد سريريًا»)، ويُمنع ذكر DRG أو CC/MCC أو الأثر المالي. حمّل SKILL.md والمراجع للتفاصيل.",
       "entry": "SKILL.md",
-      "references": ["references/ahima-acdis-compliant-queries.md", "references/specificity-and-acs-checklist.md"],
-      "source": {"repo": "a7isss/Documents-master", "license": "same as الكاتب", "note": "grounded in AHIMA/ACDIS Compliant Query Practice, AHIMA 7 Characteristics, ACS 0001/0002 (ICD-10-AM/AR-DRG), CBAHI & CHI/NPHIES"}
+      "references": [
+        "references/ahima-acdis-compliant-queries.md",
+        "references/specificity-and-acs-checklist.md"
+      ],
+      "source": {
+        "repo": "a7isss/Documents-master",
+        "license": "same as الكاتب",
+        "note": "grounded in AHIMA/ACDIS Compliant Query Practice, AHIMA 7 Characteristics, ACS 0001/0002 (ICD-10-AM/AR-DRG), CBAHI & CHI/NPHIES"
+      }
+    },
+    {
+      "name": "saudi-tourist-attractions",
+      "title": "المعالم السياحية في المملكة العربية السعودية (دليل شامل والإحداثيات)",
+      "when": "دليل شامل ومنظم لجميع المعالم السياحية والأثرية والطبيعية والترفيهية في مناطق المملكة العربية السعودية الـ 13 مع إحداثيات Google Maps وتصنيفات السياحة.",
+      "roles": [
+        "planner",
+        "writer",
+        "reviewer"
+      ],
+      "formats": [],
+      "triggers": [
+        "سياحة",
+        "معالم",
+        "السعودية",
+        "العلا",
+        "الدرعية",
+        "الأحساء",
+        "جدة",
+        "أبها",
+        "مكة",
+        "المدينة",
+        "الرياض",
+        "تبوك",
+        "جازان",
+        "الجوف",
+        "attractions",
+        "saudi"
+      ],
+      "auto_formats": false,
+      "tools": [],
+      "contract": "استخدم بيانات المعالم السياحية في السعودية بدقة، وتضمين الأسماء بالعربية والإنجليزية، التصنيف، وإحداثيات Google Maps للمواقع السياحية والأثرية والطبيعية في مناطق المملكة.",
+      "entry": "SKILL.md",
+      "references": [],
+      "source": {
+        "type": "custom"
+      }
     }
+  ],
+  "disabled_by_default": [
+    "saudi-tourist-attractions",
+    "saudi-tourist-attractions"
   ]
 }

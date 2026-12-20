@@ -21,7 +21,8 @@ def run_script(script_name: str, args: list[str], stdin: str | None = None, time
         raise RuntimeError(f"readoc script not found: {script}")
     p = subprocess.run([sys.executable, script, *args], input=stdin,
                        capture_output=True, text=True, encoding="utf-8",
-                       env=utf8_env(), timeout=timeout)
+                       env=utf8_env(), timeout=timeout,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return p.returncode, p.stdout, p.stderr
 
 def jdump(obj) -> str:

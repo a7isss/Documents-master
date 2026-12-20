@@ -73,7 +73,7 @@ def main():
         "import os; from forge import _io; "
         "assert os.path.exists(os.path.join(os.path.dirname(_io.__file__), '_vendor', 'readoc', 'readoc')); "
         "from forge import skills, rtl, providers; from forge.hijri import convert; "
-        "assert len(skills.registry()['skills']) == 8 and skills.read('arabic-rtl-fixer')['ok']; "
+        "assert len(skills.registry()['skills']) >= 10 and skills.read('arabic-rtl-fixer')['ok'] and skills.read('clinical-documentation-integrity')['ok'] and skills.read('clinical-documentation-audit')['ok']; "
         "assert all(skills.read(s['name'], r)['ok'] for s in skills.registry()['skills'] for r in s['references']); "
         "rtl._mod('docx'); rtl._mod('pptx'); "
         "assert convert('2026-12-19')['hijri'] == '1448-07-10'; "
