@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 
 const exe = resolve(process.argv[2]);
-const id = 'com.alkatib.appspilotverify';
+const id = 'com.alkatib.ctaspilot';
 assert.ok(readFileSync(exe).includes(Buffer.from(id)), 'Build with the dedicated pilot test identifier');
 const profile = mkdtempSync(join(tmpdir(),'df-webview-'));
 const local = join(process.env.LOCALAPPDATA,id,'apps-v1');
@@ -26,13 +26,14 @@ execFileSync('python',['-X','utf8','-c',
   "for path in sys.argv[2:]: manage(root,'install',manage(root,'inspect',path=path)['digest'],path)",
   local, ...['calculator','converter','ctas'].map(name=>resolve('../../apps/packages/'+name+'.dfapp'))
 ],{env:{...process.env,PYTHONPATH:core}});
-let calls=0;
+const requests=[];
 const server=createServer(async(req,res)=>{
   let body='';
   for await(const part of req)body+=part;
   if(!JSON.parse(body).messages[1].content.includes('SYNTHETIC ONLY')){res.writeHead(400);res.end();return}
-  calls++;
-  const content=JSON.stringify({score:3,chiefComplaint:'Fixture',reasoning:'Synthetic test only'});
+  const messages=JSON.parse(body).messages;
+  requests.push(messages);
+  const content=messages.length>2?'Fixture answer '+requests.length:JSON.stringify({score:3,chiefComplaint:'Fixture',reasoning:'Synthetic test only'});
   res.end(JSON.stringify({choices:[{message:{content}}]}));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -43,7 +44,7 @@ const socket=createServer();
 await new Promise(done=>socket.listen(0,"127.0.0.1",done));
 const port=socket.address().port;
 await new Promise(done=>socket.close(done));
-const proc=spawn(exe,[],{env:{...process.env,DOCFORGE_APPS:'1',FORGE_CORE:core,FORGE_PY:'python',
+const proc=spawn(exe,[],{env:{...process.env,DOCFORGE_APPS:'1',DOCFORGE_APPS_FIXTURE:'1',FORGE_CORE:core,FORGE_PY:'python',
   WEBVIEW2_USER_DATA_FOLDER:profile,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1'}});
 let browser;
 async function waitFor(find,label){
@@ -115,19 +116,34 @@ try{
   assert.match(scanned,/123/);
   console.log('Native SDK image OCR passed');
   await ctas.fill('#note','SYNTHETIC ONLY');
-  for(const index of [0,1]){
-    await ctas.click('#run');
-    await main.waitForSelector('dialog.app-consent').catch(async e=>{console.log('Triage status',await ctas.innerText('#status'));throw e});
-    assert.match(await main.innerText('dialog > pre'),/SYNTHETIC ONLY/);
-    await main.locator('dialog button').nth(index).click();
-    await ctas.waitForSelector('#run:enabled');
-    assert.equal(calls,index);
+  assert.match(await ctas.innerText('#destination'),/Fixture/);
+  await ctas.click('#run');
+  await ctas.waitForSelector('#result:visible');
+  assert.equal(await main.locator('dialog.app-consent').count(),0);
+  assert.equal(await ctas.innerText('#result h2'),'CTAS 3 · Fixture');
+  for (const n of [2,3]) {
+    await ctas.fill('#question','Follow up '+n);
+    await ctas.press('#question','Enter');
+    await ctas.getByText('Fixture answer '+n,{exact:true}).waitFor();
   }
-  assert.equal(await ctas.innerText('h2'),'CTAS 3 · Fixture');
-  await ctas.click('#clear');
+  assert.equal(requests.length,3);
+  assert.equal(requests[2][3].content,'Follow up 2');
+  assert.equal(requests[2][4].content,'Fixture answer 2');
+  assert.equal(requests[2][5].content,'Follow up 3');
+  await ctas.click('#reset');
   assert.equal(await ctas.inputValue('#note'),'');
+  assert.equal(await ctas.locator('#messages div').count(),0);
+  await ctas.fill('#note','SYNTHETIC ONLY new case');
+  await ctas.click('#run');
+  await ctas.waitForSelector('#result:visible');
+  assert.equal(requests[3].length,2);
+  assert.ok(!JSON.stringify(requests[3]).includes('Follow up'));
   await closeApp();
-  console.log('Native CTAS passed denial, approval, loopback response and reset');
+  const clean=await launch('org.docforge.ctas');
+  assert.equal(await clean.inputValue('#note'),'');
+  assert.equal(await clean.locator('#messages div').count(),0);
+  await closeApp();
+  console.log('Native CTAS passed direct scoring, two contextual replies, reset and reopen');
   const ctasRow=main.locator('#page-apps article').filter({hasText:'org.docforge.ctas'});
   await ctasRow.getByText('تعطيل',{exact:true}).click();
   await ctasRow.getByText('تفعيل',{exact:true}).click();

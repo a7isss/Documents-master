@@ -59,12 +59,20 @@ def save(path, text, fmt):
     return True
 
 
-def generate(provider, system, input):
+def generate(provider, system, input, history=None):
     base = provider["baseUrl"].rstrip("/")
     ensure(base.startswith("https://") or base.startswith("http://127.0.0.1:"), "Unsupported destination")
     ensure(len(system) <= 50000 and 0 < len(input) <= 40000)
+    history = history or []
+    ensure(isinstance(history, list) and len(history) % 2 == 0)
+    turns = []
+    for i, turn in enumerate(history):
+        role = "assistant" if i % 2 else "user"
+        ensure(turn.get("role") == role and isinstance(turn.get("content"), str))
+        turns.append({"role": role, "content": turn["content"]})
+    ensure(sum(len(t["content"]) for t in turns) + len(input) <= 80000, "Case too long")
     body = {"model": provider["model"], "max_tokens": 2000, "messages": [
-        {"role": "system", "content": system}, {"role": "user", "content": input}]}
+        {"role": "system", "content": system}, *turns, {"role": "user", "content": input}]}
     with requests.post(base + "/chat/completions", json=body, headers=headers(base, provider["apiKey"]),
                        allow_redirects=False, stream=True, timeout=(5, 55)) as r:
         ensure(r.status_code == 200, "Provider rejected request")
@@ -90,5 +98,5 @@ def service(method, payload, path=None, provider=None, paths=None):
     if method == "files.saveAs":
         return save(Path(path), payload["text"], payload["format"])
     if method == "ai.generate":
-        return generate(provider, payload["system"], payload["input"])
+        return generate(provider, payload["system"], payload["input"], payload.get("history"))
     raise ValueError("Unknown method")

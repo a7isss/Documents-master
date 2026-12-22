@@ -1,6 +1,6 @@
 # DocForge Apps implementation and acceptance plan
 
-Status — internal pilot. See [the implementation and test guide](../apps/README.md). The pilot is off by default. Release remains blocked pending native and clinical review. The CTAS scope is the opening triage tool only.
+Status — internal pilot. See [the implementation and test guide](../apps/README.md). The pilot is off by default. Release remains blocked pending native and clinical review. The CTAS scope is the opening triage tool and in-memory case discussion. For CTAS v0.2.0 the user sends directly from this window. Only the pinned CTAS package may omit the host review dialog.
 
 ## Decision
 
@@ -94,7 +94,7 @@ Run gates in order. At each handoff rerun earlier automated checks, record the r
 Run on clean Windows 10 and 11 profiles with supported WebView2, using both installer and portable packages. No Node.js, separately installed Python or CTAS development server. Use the exact candidate artifacts, synthetic documents and an authorized provider test account.
 
 1. Start offline. Install the calculator and CTAS, restart, open both in turn and verify Arabic labels, focus and navigation. Calculate 17 × 23 and expect 391. CTAS must allow local input and explain unavailable AI without losing the draft.
-2. Select a synthetic PDF. Check extracted text. Deny transmission and verify zero requests. Approve once using a deterministic provider. Check the recorded assessment, clarification and visible results against the fixture. Clear the case and verify all fields and camera tracks are reset.
+2. Select a synthetic PDF. Check extracted text. Verify editing alone sends zero requests. Run CTAS with a deterministic provider and verify one call without a host modal. Ask two follow-ups, reset, and check the next request contains no prior context. Check the recorded assessment, clarification and visible results against the fixture. Clear the case and verify all fields and camera tracks are reset.
 3. Repeat with a scan and a live approved model. Confirm the destination, request count, usable structured response and human review. Compare the displayed result with the reviewed provider response. A qualified reviewer records any unexpected clinical output. No patient data is used.
 4. Start a second case. Confirm no carryover. Disconnect during scoring, cancel, retry, then close during processing. Confirm no stale result, duplicate request, partial file or orphan job. Check original file hashes and sanitized logs.
 5. Disable CTAS, reject a permission-expanding update, install a valid update, simulate a failed update and verify rollback. Uninstall, restart and confirm the calculator, DocForge skills, settings and ordinary document editing still work.

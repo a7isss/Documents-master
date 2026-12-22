@@ -253,18 +253,24 @@ pub async fn app_request(
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _lock = REQUEST.try_lock().map_err(|_| "Busy")?;
-        let name = {
+        let (name, triage) = {
             let guard = ACTIVE.lock().unwrap();
             let (id, pkg) = guard.as_ref().ok_or("Denied")?;
             if id != &label
                 || !pkg["manifest"]["permissions"]
                     .as_array()
                     .unwrap()
-                    .contains(&json!(method))
+                    .contains(&json!(if method == "ai.provider" {
+                        "ai.generate"
+                    } else {
+                        &method
+                    }))
             {
                 return Err("Denied".into());
             }
-            pkg["manifest"]["name"].as_str().unwrap().to_owned()
+            let triage = pkg["manifest"]["id"] == "org.docforge.ctas"
+                && pkg["digest"] == include_str!("../../../../apps/ctas.sha256").trim();
+            (pkg["manifest"]["name"].as_str().unwrap().to_owned(), triage)
         };
         if payload.to_string().len() > 5_000_000 {
             return Err("Too large".into());
@@ -298,19 +304,37 @@ pub async fn app_request(
                 );
             }
             "camera" => {}
-            "ai.generate" => {
-                let raw = settings::load_settings(app.clone(), "alkatib.settings.v1".into())?
-                    .ok_or("Configure a provider first")?;
-                let s: Value = serde_json::from_str(&raw).map_err(|_| "Invalid settings")?;
-                let provider = s["providers"]
-                    .as_array()
-                    .and_then(|a| {
-                        a.iter()
-                            .find(|p| p["active"] == true && p["verified"] == true)
-                    })
-                    .ok_or("Verify the active provider first")?;
-                consent(&app, &label, &name, provider, &payload)?;
-                args["provider"] = provider.clone();
+            "ai.generate" | "ai.provider" => {
+                let fixture = app.config().identifier == "com.alkatib.ctaspilot"
+                    && std::env::var("DOCFORGE_APPS_FIXTURE").as_deref() == Ok("1");
+                let provider = if triage && !fixture {
+                    settings::main_provider(&app)?
+                } else {
+                    let raw = settings::load_settings(app.clone(), "alkatib.settings.v1".into())?
+                        .ok_or("Configure a provider first")?;
+                    let s: Value = serde_json::from_str(&raw).map_err(|_| "Invalid settings")?;
+                    s["providers"]
+                        .as_array()
+                        .and_then(|a| {
+                            a.iter()
+                                .find(|p| p["active"] == true && p["verified"] == true)
+                        })
+                        .ok_or("Verify the active provider first")?
+                        .clone()
+                };
+                if method == "ai.provider" {
+                    return Ok(json!({"name":provider["name"],"model":provider["model"]}));
+                }
+                if !triage {
+                    if payload
+                        .get("history")
+                        .is_some_and(|h| h.as_array().is_none_or(|a| !a.is_empty()))
+                    {
+                        return Err("History requires the bundled CTAS app".into());
+                    }
+                    consent(&app, &label, &name, &provider, &payload)?;
+                }
+                args["provider"] = provider;
             }
             _ => return Err("Denied".into()),
         }

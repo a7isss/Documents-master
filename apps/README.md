@@ -17,8 +17,14 @@ npm run tauri dev
 Choose **التطبيقات** then **تثبيت تطبيق أو تحديثه**. Pick a file in [packages](packages/). Confirm the digest and permissions. Close the app window before changing installed packages.
 
 - Calculator and converter work offline with no SDK grants.
-- CTAS Triage contains only the opening triage tool. Type a synthetic note, select up to six PDFs or take a photo. Review and edit extracted text. Select **Run CTAS** and approve the provider destination. A verified active OpenAI-compatible provider is required. Answer clarifications and run again if needed. New case clears the form.
+- CTAS Triage contains only the opening triage tool. Type a synthetic note, select up to six PDFs or take a photo. Review and edit extracted text. The active provider and model appear inline. **Run CTAS** sends the reviewed text directly to the verified provider from the main DocForge profile. Use **Discuss this case** to ask follow-ups. Enter sends and Shift+Enter adds a line. The current note, assessment, clarifications and discussion stay in memory while the window is open. **New case** clears the session. Changing the source text invalidates the old assessment and discussion. The provider receives the case context on each follow-up and has its own retention policy.
 - Windows OCR uses installed recognition languages. Only PDF pages without text invoke OCR. Review mixed scans manually. Camera access depends on WebView2 and device permissions. The optional cloud normalization stage is omitted. The original CTAS prompt and parser are reused. Provider responses may differ. No clinical validation has been performed.
+
+## Standalone CTAS preview on Windows
+
+Run `python apps/preview_ctas.py` from the repository root with DocForge Python dependencies, pywin32, Playwright and Edge installed. This opens an isolated Edge window using the local CTAS package, no HTTP server, and the main verified DocForge provider. The preview is for development and synthetic cases. Keep the Python process running until you close the window. Run `python apps/preview_ctas.py --check` to verify provider selection and exercise scoring, chat and reset using synthetic replies without calling the provider.
+
+Version 0.2.0 passed the standalone check, the five package and service tests and the browser suite. The browser suite covers two follow-ups, a late response after reset, and isolation between cases. Native verification of this version is pending because the Rust build ran out of disk space.
 
 ## Build an add-in
 
@@ -38,7 +44,7 @@ The packer prints a SHA-256 digest. After independent review add a build to the 
 | ai.generate | await docforge.ai.generate(system, input) | Provider confirmation and text response |
 | files.saveAs | await docforge.files.saveAs(text, "txt") | Save new text or simple DOCX output without overwriting files |
 
-Handle rejected promises. The host supplies [sdk.js](sdk.js). See [triage.js](triage.js) for an example. To regenerate CTAS after editing its UI logic run `node apps/import-ctas.mjs <extracted-ctas-score-main>` from the root with desktop dependencies installed. Repack, review and update the digest.
+Handle rejected promises. Only the bundled CTAS package with the exact ID and pinned [digest](ctas.sha256) can use the main provider directly. The native host reads the main profile with Windows DPAPI in read-only mode. It gives the add-in only the provider name and model. Other packages still require the review dialog. A CTAS update needs both digest files refreshed after review and a new host build. The host supplies [sdk.js](sdk.js). See [triage.js](triage.js) for an example. To regenerate CTAS after editing its UI logic run `node apps/import-ctas.mjs <extracted-ctas-score-main>` from the root with desktop dependencies installed. Repack, review and update the digest.
 
 ## Verification
 
@@ -63,14 +69,14 @@ Run only on a disposable development profile. The test writes synthetic settings
 From app/docforge after the frontend build, prepare resources as described above. In a fresh PowerShell session run
 
 ```powershell
-$env:TAURI_CONFIG = '{"identifier":"com.alkatib.appspilotverify","productName":"DocForge Apps Test"}'
+$env:TAURI_CONFIG = '{"identifier":"com.alkatib.ctaspilot","productName":"DocForge Apps Test"}'
 ./scripts/isolated-cargo.ps1 -Mode build -OutputDirectory ./dist-test
 node scripts/apps-native-test.mjs ./dist-test/docforge.exe
 ```
 
-The test uses the checkout Python engine, a deterministic loopback provider and native window close events. It does not verify the physical camera, an installer, a live model or clinical accuracy. The test profile and output binary are separate from the disposable Cargo target.
+The test sets DOCFORGE_APPS_FIXTURE=1 on the dedicated test profile, uses the checkout Python engine, a deterministic loopback provider and native window close events. Do not run the test against a profile used for manual testing. It does not verify the physical camera, an installer, a live model or clinical accuracy. The test profile and output binary are separate from the disposable Cargo target.
 
-## Verification record
+## Initial verification record for v0.1.0
 
 The original CTAS source passed 202 tests across 14 files. The pilot passed five package and service tests, the frontend build, 20 alternating Edge cycles, simulated camera capture, all five fixture scores, malformed response handling, clarification and reset. Native checks passed on a Windows test build with release profile optimizations disabled. The calculator returned 391, the converter returned 25.4, a missing SDK grant was denied, image OCR worked, cancel produced zero provider calls, approval produced one, and the CTAS result, reset, disable and enable checks passed. The native test used preinstalled packages. Registry installation was covered separately.
 

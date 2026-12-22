@@ -57,8 +57,10 @@ try {
         if(!payload.image.startsWith('iVBOR'))throw Error('Missing photo');
         return 'image text';
       }
+      if(method==='ai.provider')return {name:'Fixture',model:'test'};
       if(method!=='ai.generate')throw Error('denied');
       window.calls.push(payload);
+      if(window.reply==='pending')return new Promise(resolve=>{window.finishReply=resolve});
       if(window.reply==='cancel')throw Error('Cancelled');
       return window.reply;
     }};
@@ -85,6 +87,42 @@ try {
   assert.equal(calls.length,5);
   assert.match(calls[0].input,/Synthetic note[\s\S]*first[\s\S]*second[\s\S]*image text/);
   assert.match(calls[1].input,/synthetic answer/);
+  assert.match(await page.innerText('#destination'),/Fixture/);
+  for(const [q,a] of [['Explain score','first response'],['What changed?','second response']]){
+    await page.evaluate(text=>window.reply=text,a);
+    await page.fill('#question',q);
+    await page.press('#question','Enter');
+    await page.getByText(a,{exact:true}).waitFor();
+  }
+  const thread=await page.evaluate(()=>window.calls.at(-1));
+  assert.equal(thread.history.at(-2).content,'Explain score');
+  assert.equal(thread.history.at(-1).content,'first response');
+  assert.match(thread.history[0].content,/Synthetic note/);
+  assert.equal(await page.locator('#messages .user').count(),2);
+  await page.click('#reset');
+  assert.equal(await page.innerText('#messages'),'');
+  await page.fill('#note','Fresh case');
+  await page.evaluate(()=>window.reply=JSON.stringify({score:3,chiefComplaint:'new',reasoning:'fixture'}));
+  await page.click('#run');
+  await page.waitForSelector('#discussion:visible');
+  await page.evaluate(()=>window.reply='fresh reply');
+  await page.fill('#question','Explain the new assessment');
+  await page.click('#send');
+  await page.getByText('fresh reply').waitFor();
+  const fresh=await page.evaluate(()=>window.calls.at(-1));
+  assert.equal(fresh.history.length,2);
+  assert.doesNotMatch(JSON.stringify(fresh),/Synthetic note|first response|synthetic answer/);
+  await page.evaluate(()=>window.reply='pending');
+  await page.fill('#question','Delayed question');
+  await page.click('#send');
+  await page.waitForFunction(()=>!!window.finishReply);
+  await page.click('#reset');
+  await page.evaluate(()=>window.finishReply('Old answer'));
+  await page.waitForSelector('#note:enabled');
+  assert.equal(await page.innerText('#messages'),'');
+  assert.ok(await page.isHidden('#discussion'));
+  await page.fill('#note','Another synthetic case');
+  console.log('CTAS in-window discussion, late reply discard and case isolation passed');
   for(const reply of ['cancel','invalid','{"score":9}','{"score":2}']){
     await page.evaluate(v=>window.reply=v,reply);
     await page.click('#run');

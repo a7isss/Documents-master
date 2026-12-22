@@ -7,6 +7,9 @@
       saveAs: (text, format = "txt") => call("files.saveAs", { text, format })
     },
     camera: { recognize: image => call("camera", { image }) },
-    ai: { generate: (system, input) => call("ai.generate", { system, input }) }
+    ai: {
+      provider: () => call("ai.provider"),
+      generate: (system, input, history = []) => call("ai.generate", { system, input, history })
+    }
   });
 })();

@@ -11,8 +11,17 @@
 <div class="actions">
 <button id="attach">Attach PDF(s)</button><button id="camera">Capture photo</button>
 <button id="run">Run CTAS</button></div>
+<p id="destination"></p>
 <p role="status" id="status"></p>
 </section>
 <section id="result" hidden><h2></h2><div id="details"></div><div id="questions"></div></section>
-<footer>Decision support only. Verify extracted text and assessment before use. No local case history.</footer>
+<section id="discussion" hidden>
+<header><h2>Discuss this case</h2><button id="reset">New case</button></header>
+<div id="messages" role="log" aria-live="polite"></div>
+<form id="chat" autocomplete="off">
+<textarea rows="2" id="question" dir="auto" maxlength="4000" aria-label="Follow-up question" placeholder="Ask about the assessment or add a finding…"></textarea>
+<button id="send" type="submit">Send</button>
+</form><p id="chatStatus" role="status"></p>
+</section>
+<footer>Decision support only. Verify extracted text and assessment before use. Closing this window or starting a new case clears the conversation.</footer>
 </main><script src="app.js"></script></body></html>

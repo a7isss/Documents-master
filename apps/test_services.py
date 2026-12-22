@@ -58,6 +58,13 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(reply, "synthetic")
                 self.assertEqual(len(calls), 1)
                 self.assertEqual(calls[0]["messages"][1]["content"], "test")
+                turns = [{"role": "user", "content": "note"}, {"role": "assistant", "content": "reply"}]
+                service("ai.generate", dict(system="rules", input="next", history=turns), provider=provider)
+                self.assertEqual(calls[1]["messages"][1:3], turns)
+                self.assertEqual(calls[1]["messages"][-1], {"role": "user", "content": "next"})
+                self.assertRaises(ValueError, service, "ai.generate",
+                                  dict(system="rules", input="next", history=turns[::-1]), provider=provider)
+                self.assertEqual(len(calls), 2)
             finally:
                 server.shutdown()
 
