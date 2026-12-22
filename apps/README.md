@@ -2,7 +2,19 @@
 
 This branch adds an opt-in Apps sidebar and a dedicated Tauri window. One app runs at a time. No hosted service or Node server is required. Use reviewed internal packages and synthetic inputs only. Native release testing remains open.
 
-## Try the pilot
+## DocForge CTAS portable edition 0.3.0
+
+Extract the full ZIP and open DocForge.exe on Windows x64 with WebView2. The CTAS shortcut appears in the sidebar. The first launch of this edition installs the pinned CTAS package into a separate user registry. Removing CTAS deliberately leaves the registry in place. Reinstall from resources/ctas.dfapp if needed.
+
+The portable edition uses its own verified active provider if configured. Otherwise CTAS reads the verified main DocForge provider for this Windows account. Skip setup with لاحقًا if using that existing provider. No account, key or case data ships with the ZIP.
+
+The model can reply with a message and clarificationQuestions instead of a score. Reply in the discussion panel to reassess. Successive answers are included in the next request. A supported assessment may still have optional clarification questions. New case or closing the window clears the local conversation.
+
+Build the desktop binary with identifier com.alkatib.ctasportable, the tauri/custom-protocol feature and the current frontend dist. Run scripts/ctas_portable.py with --resources pointing to the bundled Windows resource directory, --exe pointing to that binary, and --output pointing to a new ZIP. Run scripts/verify_ctas_zip.py with the ZIP and an unused extraction directory. On a disposable profile run node scripts/apps-native-test.mjs <extracted-exe> --portable from app/docforge. This checks automatic installation, OCR, clarification, follow-ups and new-case behavior with a loopback provider.
+
+The 0.3.0 Windows x64 preview passed archive extraction, embedded engine imports, PDF and DOCX checks, and the native test with a local fixture. The host installed CTAS on first use. Questions before scoring, contextual replies, case reset, reopen and OCR passed. Clinical accuracy, physical camera hardware and live model quality were not evaluated.
+
+## Try the development pilot
 
 Use this branch and its matching Python engine. Install the DocForge development prerequisites and prepare the bundled resources first. From the repository root in PowerShell run
 

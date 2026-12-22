@@ -8,6 +8,9 @@ pub mod settings;
 pub mod portable;
 
 fn python(app: &tauri::AppHandle) -> String {
+    if app.config().identifier == "com.alkatib.ctasportable" {
+        return app.path().resource_dir().expect("resource directory").join("resources/python/python.exe").to_string_lossy().into_owned();
+    }
     // 1. explicit override  2. bundled runtime (installer)  3. system python
     if let Ok(p) = std::env::var("FORGE_PY") {
         return p;

@@ -169,7 +169,10 @@ pub async fn apps_manage(
     action: String,
     key: String,
 ) -> Result<Value, String> {
-    if window.label() != "main" || std::env::var("DOCFORGE_APPS").as_deref() != Ok("1") {
+    let bundled = window.app_handle().config().identifier == "com.alkatib.ctasportable";
+    if window.label() != "main"
+        || (!bundled && std::env::var("DOCFORGE_APPS").as_deref() != Ok("1"))
+    {
         return Err("Disabled".into());
     }
     let app = window.app_handle().clone();
@@ -202,6 +205,23 @@ fn manage(app: AppHandle, action: String, key: String) -> Result<Value, String> 
         .app_local_data_dir()
         .map_err(|_| "Unavailable")?
         .join("apps-v1");
+    // Seed only a new profile. An explicit uninstall leaves the registry in place.
+    if app.config().identifier == "com.alkatib.ctasportable"
+        && action == "list"
+        && !root.join("registry.json").exists()
+    {
+        let path = app
+            .path()
+            .resource_dir()
+            .map_err(|_| "Missing runtime")?
+            .join("resources/ctas.dfapp");
+        return worker(
+            &app,
+            json!({"root":root,"action":"install","path":path,
+            "key":include_str!("../../../../apps/ctas.sha256").trim()}),
+            None,
+        );
+    }
     if action == "install" {
         let path = app
             .dialog()
@@ -307,7 +327,23 @@ pub async fn app_request(
             "ai.generate" | "ai.provider" => {
                 let fixture = app.config().identifier == "com.alkatib.ctaspilot"
                     && std::env::var("DOCFORGE_APPS_FIXTURE").as_deref() == Ok("1");
-                let provider = if triage && !fixture {
+                let provider = if triage && app.config().identifier == "com.alkatib.ctasportable" {
+                    let local = settings::load_settings(app.clone(), "alkatib.settings.v1".into())?
+                        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+                        .and_then(|s| {
+                            s["providers"]
+                                .as_array()?
+                                .iter()
+                                .find(|p| p["active"] == true && p["verified"] == true)
+                                .cloned()
+                        });
+                    match local {
+                        Some(p) => p,
+                        None => settings::main_provider(&app).map_err(
+                            |_| "Set up an AI provider in DocForge Settings, then reopen CTAS.",
+                        )?,
+                    }
+                } else if triage && !fixture {
                     settings::main_provider(&app)?
                 } else {
                     let raw = settings::load_settings(app.clone(), "alkatib.settings.v1".into())?

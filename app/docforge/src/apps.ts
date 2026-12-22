@@ -20,7 +20,12 @@ export async function initApps(openTab: () => void) {
     button.onclick = () => void perform(action, key);
     return button;
   }
+  const shortcut = control("CTAS Triage", "open", "org.docforge.ctas");
+  shortcut.className = "link-btn";
+  shortcut.hidden = true;
+  tab.before(shortcut);
   function render(items: Installed[]) {
+    shortcut.hidden = !items.some(a => a.enabled && a.manifest.id === "org.docforge.ctas");
     list.replaceChildren();
     for (const {manifest: m, enabled, previous} of items) {
       const row = document.createElement("article");

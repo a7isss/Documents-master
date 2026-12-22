@@ -68,6 +68,26 @@ try {
 
   await open('ctas');
   assert.ok(await page.isDisabled('#run'));
+  await page.fill('#note','Incomplete fixture');
+  await page.evaluate(()=>window.reply=JSON.stringify({status:'needs_details',message:'Please clarify',clarificationQuestions:['First question?']}));
+  await page.click('#run');
+  await page.getByText(/First question/).waitFor();
+  assert.ok(await page.isHidden('#result'));
+  assert.ok(await page.isDisabled('#run'));
+  await page.evaluate(()=>window.reply=JSON.stringify({score:null,clarificationQuestions:['Second question?']}));
+  await page.fill('#question','First answer');
+  await page.press('#question','Enter');
+  await page.getByText('Second question?').waitFor();
+  assert.ok(await page.isHidden('#result'));
+  await page.evaluate(()=>window.reply=JSON.stringify({score:3,chiefComplaint:'Clarified',reasoning:'Test only'}));
+  await page.fill('#question','Second answer');
+  await page.click('#send');
+  await page.getByText('CTAS 3 · Clarified',{exact:true}).waitFor();
+  const clarified=await page.evaluate(()=>window.calls.at(-1).input);
+  assert.match(clarified,/First answer[\s\S]*Second answer[\s\S]*Incomplete fixture/);
+  await page.click('#clear');
+  await page.evaluate(()=>window.calls=[]);
+  console.log('Two rounds of unscored questions, answers, assessment, and reset passed');
   await page.fill('#note','Synthetic note');
   await page.click('#attach');
   await page.waitForSelector('#attachments textarea');

@@ -9,7 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 
 const exe = resolve(process.argv[2]);
-const id = 'com.alkatib.ctaspilot';
+const portable = process.argv.includes('--portable');
+const id = portable ? 'com.alkatib.ctasportable' : 'com.alkatib.ctaspilot';
 assert.ok(readFileSync(exe).includes(Buffer.from(id)), 'Build with the dedicated pilot test identifier');
 const profile = mkdtempSync(join(tmpdir(),'df-webview-'));
 const local = join(process.env.LOCALAPPDATA,id,'apps-v1');
@@ -20,7 +21,7 @@ if (existsSync(settings) || existsSync(local)) assert.ok(existsSync(marker),'Ref
 mkdirSync(config,{recursive:true});
 writeFileSync(marker,'Dedicated synthetic integration profile');
 const core=resolve('../../core');
-execFileSync('python',['-X','utf8','-c',
+if (!portable) execFileSync('python',['-X','utf8','-c',
   "from forge.apps import manage; import sys; root=sys.argv[1]\n"+
   "for item in manage(root,'list'): manage(root,'remove',item['manifest']['id'])\n"+
   "for path in sys.argv[2:]: manage(root,'install',manage(root,'inspect',path=path)['digest'],path)",
@@ -33,7 +34,9 @@ const server=createServer(async(req,res)=>{
   if(!JSON.parse(body).messages[1].content.includes('SYNTHETIC ONLY')){res.writeHead(400);res.end();return}
   const messages=JSON.parse(body).messages;
   requests.push(messages);
-  const content=messages.length>2?'Fixture answer '+requests.length:JSON.stringify({score:3,chiefComplaint:'Fixture',reasoning:'Synthetic test only'});
+  const content=messages.length>2?'Fixture answer '+requests.length:
+    portable && requests.length===1 ? JSON.stringify({status:'needs_details',message:'Please clarify',clarificationQuestions:['What is missing?']}) :
+    JSON.stringify({score:3,chiefComplaint:'Fixture',reasoning:'Synthetic test only'});
   res.end(JSON.stringify({choices:[{message:{content}}]}));
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -44,7 +47,12 @@ const socket=createServer();
 await new Promise(done=>socket.listen(0,"127.0.0.1",done));
 const port=socket.address().port;
 await new Promise(done=>socket.close(done));
-const proc=spawn(exe,[],{env:{...process.env,DOCFORGE_APPS:'1',DOCFORGE_APPS_FIXTURE:'1',FORGE_CORE:core,FORGE_PY:'python',
+const environment={...process.env,DOCFORGE_APPS:'1',DOCFORGE_APPS_FIXTURE:'1',FORGE_CORE:core,FORGE_PY:'python'};
+if(portable){
+  for(const key of ['DOCFORGE_APPS','DOCFORGE_APPS_FIXTURE','FORGE_CORE','FORGE_PY','PYTHONPATH','PYTHONHOME'])delete environment[key];
+  environment.PATH=[process.env.SystemRoot,join(process.env.SystemRoot,'System32'),join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0')].join(';');
+}
+const proc=spawn(exe,[],{cwd:resolve(exe,'..'),env:{...environment,
   WEBVIEW2_USER_DATA_FOLDER:profile,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port='+port+' --remote-debugging-address=127.0.0.1'}});
 let browser;
 async function waitFor(find,label){
@@ -75,7 +83,7 @@ try{
       if(msg && !msg.startsWith('جار'))throw Error(msg);
       return pages().find(p=>p.url().includes('dfapp.localhost'));
     },name).catch(e=>{console.log('Test views',pages().map(p=>p.url()));throw e});
-    child.setDefaultTimeout(9000);
+    child.setDefaultTimeout(18000);
     await child.waitForSelector('main');
     return child;
   }
@@ -90,6 +98,7 @@ try{
     `],{windowsHide:true});
     await waitFor(()=>main.evaluate(async()=> (await window.__TAURI__.window.getAllWindows()).length===1),"native close");
   }
+  if(!portable){
   const calc=await launch('org.example.calculator');
   await calc.click('button');
   assert.equal(await calc.innerText('output'),'391');
@@ -104,6 +113,7 @@ try{
   assert.equal(await converter.inputValue('#mm'),'25.4');
   await closeApp();
   console.log('Native converter passed');
+  }
   const ctas=await launch('org.docforge.ctas');
   const scanned=await ctas.evaluate(async()=>{
     const canvas=document.createElement('canvas');
@@ -118,7 +128,18 @@ try{
   await ctas.fill('#note','SYNTHETIC ONLY');
   assert.match(await ctas.innerText('#destination'),/Fixture/);
   await ctas.click('#run');
+  if(portable){
+    await ctas.getByText(/What is missing/).waitFor();
+    assert.ok(await ctas.isHidden('#result'));
+    await ctas.fill('#question','Additional synthetic detail');
+    await ctas.press('#question','Enter');
+  }
   await ctas.waitForSelector('#result:visible');
+  if(portable){
+    assert.match(requests[1][1].content,/Additional synthetic detail/);
+    requests.shift();
+    console.log('Portable clarification request and reassessment passed');
+  }
   assert.equal(await main.locator('dialog.app-consent').count(),0);
   assert.equal(await ctas.innerText('#result h2'),'CTAS 3 · Fixture');
   for (const n of [2,3]) {
@@ -127,9 +148,9 @@ try{
     await ctas.getByText('Fixture answer '+n,{exact:true}).waitFor();
   }
   assert.equal(requests.length,3);
-  assert.equal(requests[2][3].content,'Follow up 2');
-  assert.equal(requests[2][4].content,'Fixture answer 2');
-  assert.equal(requests[2][5].content,'Follow up 3');
+  assert.equal(requests[2].at(-3).content,'Follow up 2');
+  assert.equal(requests[2].at(-2).content,'Fixture answer 2');
+  assert.equal(requests[2].at(-1).content,'Follow up 3');
   await ctas.click('#reset');
   assert.equal(await ctas.inputValue('#note'),'');
   assert.equal(await ctas.locator('#messages div').count(),0);
@@ -152,5 +173,9 @@ try{
 } finally {
   await browser?.close();
   if(proc.exitCode===null)proc.kill();
+  if(portable && existsSync(marker)){
+    await delay(600);
+    writeFileSync(settings,JSON.stringify({'alkatib.settings.v1':JSON.stringify({onboarded:false})}));
+  }
   server.close();
 }
