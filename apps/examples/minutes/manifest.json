@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "id": "org.alkatib.minutes",
+  "name": "محضر الاجتماع",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "permissions": ["files.readSelected", "files.saveAs", "ai.generate"]
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ar-SA" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>محضر الاجتماع</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header><h1>محضر الاجتماع</h1><button id="example">تجربة مثال</button><button id="reset">محضر جديد</button><button class="primary" id="save">تصدير إلى Word</button></header>
+<p role="status" id="status">تبقى المسودة في هذه النافذة حتى تغلقها. صدّرها للاحتفاظ بها.</p>
+<main>
+<fieldset id="editor">
+<div class="pair"><label>عنوان الاجتماع<input id="title" maxlength="150" placeholder="مثلاً، مراجعة خطة الفريق"></label>
+<label>التاريخ<input type="date" id="date"></label></div>
+<label>الحضور<input id="people" maxlength="500" placeholder="اكتب الأسماء هنا"></label>
+<div><label for="notes">ملاحظات الاجتماع</label><button id="pdf">استيراد PDF</button></div>
+<textarea id="notes" rows="5" maxlength="30000" placeholder="الصق النقاش هنا أو استورد ملفًا. يمكنك أيضًا إدخال القرارات والمهام مباشرة أدناه."></textarea>
+<div class="ai"><button id="extract">اقتراح قرارات ومهام</button><small id="provider">جارٍ التحقق من المزوّد…</small></div>
+<div><h2>القرارات</h2><button id="decision">+ إضافة قرار</button></div>
+<section id="decisions"></section>
+<div><h2>المهام</h2><button id="task">+ إضافة مهمة</button></div>
+<section id="tasks"></section>
+</fieldset>
+<aside><div><strong>معاينة المحضر</strong><small id="counts"></small></div>
+<article><div class="brand">الكاتب &nbsp; / &nbsp; محضر اجتماع</div><section id="preview"></section></article>
+<small>الملاحظات الأولية لا تظهر في المستند المصدّر.</small></aside>
+</main></body></html>

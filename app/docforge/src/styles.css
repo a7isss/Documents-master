@@ -256,3 +256,13 @@ html[dir="ltr"] .skill-toggle input:checked + .toggle-track::after { transform: 
   background: #f5f5f4; border: 1px solid var(--border); color: #44403c;
 }
 .chip-btn:hover { background: #ccfbf1; border-color: var(--accent); color: #0f766e; }
+
+#page-apps .card {margin:16px 0}
+#page-apps button {margin-inline-end:8px;padding:8px 15px;border:1px solid #96adb4;border-radius:8px;background:white;color:#174844;cursor:pointer}
+#page-apps button:first-of-type {background:#166354;color:white}
+#page-apps p {overflow-wrap:anywhere}
+
+.app-consent {width:min(680px,85vw);max-height:82vh;overflow:auto;border:0;border-radius:18px;padding:24px}
+.app-consent::backdrop {background:#10243e90}
+.app-consent pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto;padding:12px;background:#eff4f9}
+.app-consent button {padding:9px 16px;margin:16px 0 0 12px;cursor:pointer}

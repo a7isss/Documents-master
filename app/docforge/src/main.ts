@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { load, save, addSession, hasKey, Settings, DEFAULTS, activeProvider, providerReady, skillOverrides } from "./settings";
 import { renderProviderSetup, ensureVerified } from "./provider-setup";
 import { renderSettings } from "./settings-ui";
+import { initApps } from "./apps";
 import { renderSkillsPage } from "./skills-ui";
 import { renderSamplePane } from "./samples-pane";
 import { portableBanner } from "./portable";
@@ -263,9 +264,11 @@ $("new-session").addEventListener("click", () => {
 });
 
 // sidebar footer navigation
-let currentTab: "work" | "skills" | "settings" = "work";
-function switchTab(t: "work" | "skills" | "settings") {
+let currentTab: "work" | "skills" | "settings" | "apps" = "work";
+function switchTab(t: "work" | "skills" | "settings" | "apps") {
   currentTab = t;
+  document.getElementById("page-apps")!.hidden = t !== "apps";
+  document.getElementById("tab-apps")!.classList.toggle("active", t === "apps");
   const work = document.getElementById("page-work")!;
   const skills = document.getElementById("page-skills")!;
   const set = document.getElementById("page-settings")!;
@@ -278,6 +281,7 @@ function switchTab(t: "work" | "skills" | "settings") {
   if (t === "skills") renderSkillsPage(skills, () => switchTab("work"));
   if (t === "settings") renderSettings(set, () => switchTab("work"));
 }
+void initApps(() => switchTab("apps"));
 document.getElementById("tab-settings")!.addEventListener("click", () => switchTab("settings"));
 document.getElementById("tab-skills")!.addEventListener("click", () => switchTab("skills"));
 document.getElementById("tab-work")!.addEventListener("click", () => switchTab("work"));

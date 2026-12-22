@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "docforge"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -784,6 +784,8 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -3,6 +3,7 @@ use std::process::{Command, Stdio};
 use tauri::{Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+mod apps;
 pub mod settings;
 pub mod portable;
 
@@ -336,7 +337,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![pick_folder, run_job, capture_forms, check_provider, default_output_folder,
+        .register_uri_scheme_protocol("dfapp", |ctx, req| apps::asset(ctx.webview_label(),req.uri().path()))
+        .invoke_handler(tauri::generate_handler![apps::apps_manage, apps::apps_reply, apps::app_request, pick_folder, run_job, capture_forms, check_provider, default_output_folder,
             list_skills, search_online_skills, install_online_skill, add_custom_skill, import_skill_file, remove_custom_skill,
             settings::save_settings, settings::load_settings,
             portable::portable_status, portable::create_shortcuts, portable::remove_shortcuts])
