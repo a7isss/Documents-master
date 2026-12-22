@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "id": "org.docforge.ctas",
+  "name": "CTAS Triage",
+  "version": "0.1.0",
+  "entry": "index.html",
+  "permissions": ["files.readSelected", "camera", "ai.generate"]
+}

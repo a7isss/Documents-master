@@ -2,10 +2,30 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "opener:default",
-    "dialog:default"
+    "dialog:default",
+    "allow-pick-folder",
+    "allow-run-job",
+    "allow-capture-forms",
+    "allow-check-provider",
+    "allow-default-output-folder",
+    "allow-list-skills",
+    "allow-search-online-skills",
+    "allow-install-online-skill",
+    "allow-add-custom-skill",
+    "allow-import-skill-file",
+    "allow-remove-custom-skill",
+    "allow-save-settings",
+    "allow-load-settings",
+    "allow-portable-status",
+    "allow-create-shortcuts",
+    "allow-remove-shortcuts",
+    "allow-apps-manage",
+    "allow-apps-reply"
   ]
 }

@@ -1,0 +1,5 @@
+{
+  "identifier": "app-view",
+  "windows": ["addin-*"],
+  "permissions": ["allow-app-request"]
+}

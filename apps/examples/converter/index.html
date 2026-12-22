@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>محوّل الأطوال</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>محوّل الأطوال</h1>
+      <p>عدّل أي قيمة للتحويل بين البوصة والمليمتر.</p>
+    </header>
+    <div class="fields">
+      <label>بوصة
+        <span dir="ltr"><input id="inch" inputmode="decimal" value="1" maxlength="20" autocomplete="off">in</span>
+      </label>
+      <label>مليمتر
+        <span dir="ltr"><input id="mm" inputmode="decimal" value="25.4" maxlength="20" autocomplete="off">mm</span>
+      </label>
+    </div>
+    <footer>
+      <output for="inch mm" dir="auto">1 in = 25.4 mm</output>
+      <button type="button">إعادة ضبط</button>
+    </footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

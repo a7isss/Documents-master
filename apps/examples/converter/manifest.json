@@ -1,0 +1,8 @@
+{
+  "manifestVersion": 1,
+  "id": "org.example.converter",
+  "name": "محوّل الأطوال",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "permissions": []
+}

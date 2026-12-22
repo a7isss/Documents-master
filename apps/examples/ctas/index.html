@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CTAS Triage</title><link rel="stylesheet" href="style.css"></head>
+<body><main>
+<section>
+<header><h1>CTAS Triage</h1><button id="clear">New case</button></header>
+<p>Paste or type the patient note / additional findings, attach PDF(s), then run CTAS.</p>
+<textarea id="note" dir="auto" rows="6" maxlength="30000" aria-label="Patient note" placeholder="Paste the patient note or type any additional findings here…"></textarea>
+<div id="attachments"></div>
+<div id="capture" hidden><video autoplay muted playsinline></video><button id="snap">Take photo</button> <button id="cancel">Cancel</button></div>
+<div class="actions">
+<button id="attach">Attach PDF(s)</button><button id="camera">Capture photo</button>
+<button id="run">Run CTAS</button></div>
+<p role="status" id="status"></p>
+</section>
+<section id="result" hidden><h2></h2><div id="details"></div><div id="questions"></div></section>
+<footer>Decision support only. Verify extracted text and assessment before use. No local case history.</footer>
+</main><script src="app.js"></script></body></html>
