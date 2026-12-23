@@ -9,7 +9,7 @@ from docx.shared import Pt, Cm
 from openpyxl import Workbook
 import copy, os
 
-OUT = os.path.dirname(__file__) + "/out"
+OUT = os.environ.get("FORGE_FIXTURES", os.path.dirname(__file__) + "/out")
 os.makedirs(OUT, exist_ok=True)
 
 def set_rtl(paragraph):
@@ -68,4 +68,10 @@ ws.append(["إيجار", 40000, "دفعة ربع سنوية"])
 ws.append(["مصاريف تشغيل", 62000, None])
 for c in ws["A1:C1"]: c[0].font = __import__("openpyxl").styles.Font(bold=True, name="Arial", size=12)
 wb.save(OUT + "/arabic_budget.xlsx")
+from pptx import Presentation
+deck = Presentation()
+slide = deck.slides.add_slide(deck.slide_layouts[1])
+slide.shapes.title.text = "ملخص الإيرادات"
+slide.placeholders[1].text = "النقطة الأولى: نمو الإيرادات بنسبة 8%"
+deck.save(OUT + "/arabic_deck.pptx")
 print("samples created:", os.listdir(OUT))

@@ -257,6 +257,26 @@ html[dir="ltr"] .skill-toggle input:checked + .toggle-track::after { transform: 
 }
 .chip-btn:hover { background: #ccfbf1; border-color: var(--accent); color: #0f766e; }
 
+#page-work, #sessions, .session-item { min-width: 0; }
+#task { width: auto; max-width: 100%; }
+#input-folder, #output-hint, #profile-name { unicode-bidi: isolate; text-align: left; overflow-wrap: anywhere; }
+#output-hint { flex: 1; min-width: 120px; }
+#privacy, #output-hint, .activity { color: #57534e; font-size: .86rem; }
+.activity { padding: .5rem; line-height: 1.8; }
+.activity summary { cursor: pointer; }
+.bot-msg, .user-msg, .line, .activity, .composer-row button { overflow-wrap: anywhere; white-space: pre-wrap; }
+#stop { color: #9f1239; border-color: #fda4af; }
+:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; }
+@media (max-height: 660px) {
+  .composer { position: static; gap: 6px; }
+  #transcript { min-height: 135px; }
+}
+@media (max-width: 920px) { :root { --sidebar-w: 200px; } main { padding: 12px; } }
+
+.receipt { display: grid; gap: .5rem; color: #57534e; font-size: .9rem; }
+.receipt section { border-inline-start: 3px solid var(--accent); padding: 8px 14px; background: white; }
+.receipt bdi { display: inline-block; max-width: 100%; color: var(--ink); margin-inline-start: 8px; overflow-wrap: anywhere; }
+.receipt section div:last-child bdi { font-weight: 700; color: #115e59; }
 #page-apps .card {margin:16px 0}
 #page-apps button {margin-inline-end:8px;padding:8px 15px;border:1px solid #96adb4;border-radius:8px;background:white;color:#174844;cursor:pointer}
 #page-apps button:first-of-type {background:#166354;color:white}

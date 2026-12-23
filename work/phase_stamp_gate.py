@@ -1,10 +1,15 @@
 # Stamp gate: GUI passes a FOLDER; every PDF in it is stamped into the output folder.
 import os, sys, shutil, hashlib, subprocess
-sys.path.insert(0, 'D:/DocForge/core')
+from pathlib import Path
+from tempfile import TemporaryDirectory
+ROOT = Path(__file__).resolve().parents[1].as_posix()
+TEMP = TemporaryDirectory()
+SCRATCH = Path(TEMP.name).as_posix()
+sys.path.insert(0, ROOT + '/core')
 import fitz
 from forge.stamp import stamp_folder
 
-work = 'D:/DocForge/work/phase_stamp'
+work = SCRATCH + '/phase_stamp'
 src, out = f'{work}/in', f'{work}/out'
 shutil.rmtree(work, ignore_errors=True); os.makedirs(src)
 for name in ("خطاب", "عقد"):
@@ -26,7 +31,7 @@ checks = [
 ]
 # CLI path the Tauri bridge uses: stamp <folder> --text --out <folder>
 cli = subprocess.run([sys.executable, "-m", "forge.cli", "stamp", src, "--text", "معتمد", "--out", out + "2"],
-                     capture_output=True, text=True, encoding="utf-8", cwd="D:/DocForge/core",
+                     capture_output=True, text=True, encoding="utf-8", cwd=ROOT + "/core",
                      env={**os.environ, "PYTHONUTF8": "1"})
 checks.append(("CLI stamps a folder", cli.returncode == 0 and len(os.listdir(out + "2")) == 2))
 for n, ok in checks: print(("PASS" if ok else "FAIL"), "-", n)

@@ -1,10 +1,15 @@
 # Gate: style & forms capture — offline (NullClient) and scripted-LLM paths + samples pane data.
 import os, sys, json, shutil
-sys.path.insert(0, 'D:/DocForge/core')
+from pathlib import Path
+from tempfile import TemporaryDirectory
+ROOT = Path(__file__).resolve().parents[1].as_posix()
+TEMP = TemporaryDirectory()
+SCRATCH = Path(TEMP.name).as_posix()
+sys.path.insert(0, ROOT + '/core')
 from forge.forms import capture
 
-corpus = 'D:/DocForge/work/phase4_corpus'
-out = 'D:/DocForge/work/phase_forms'
+corpus = ROOT + '/work/phase4_corpus'
+out = SCRATCH + '/phase_forms'
 shutil.rmtree(out, ignore_errors=True)
 
 class ScriptedLLM:

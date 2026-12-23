@@ -1,14 +1,20 @@
 # Phase 4.5 gate: multi-agent pipeline with an offline scripted LLM (no API key needed).
 import os, sys, json, shutil, re
-sys.path.insert(0, 'D:/DocForge/core')
+from pathlib import Path
+from tempfile import TemporaryDirectory
+ROOT = Path(__file__).resolve().parents[1].as_posix()
+TEMP = TemporaryDirectory()
+SCRATCH = Path(TEMP.name).as_posix()
+FIXTURES = os.environ.get("FORGE_FIXTURES", ROOT + "/work/phase0/out")
+sys.path.insert(0, ROOT + '/core')
 from forge.agents import run_pipeline, ROLES, get_tools
 
-work = 'D:/DocForge/work/phase_agents'
+work = SCRATCH + '/phase_agents'
 src_dir = f'{work}/source'            # the user's originals (must never change)
 out_dir = f'{work}/out'               # the agents' workspace (copies)
 shutil.rmtree(work, ignore_errors=True)
 os.makedirs(src_dir)
-fixture = 'D:/DocForge/work/phase0/out/arabic_report.docx'
+fixture = FIXTURES + '/arabic_report.docx'
 src = f'{src_dir}/تقرير.docx'
 shutil.copy(fixture, src)
 target = f'{out_dir}/تقرير.docx'
@@ -43,6 +49,8 @@ class FakeLLM:
 
 r = run_pipeline(FakeLLM(), "عدّل نسبة النمو لفرع جدة إلى 9.1%", out_dir, source=src_dir)
 
+target = os.path.join(r["arabic_summary"]["folder"], "تقرير.docx")
+if not r["ok"]: print(r)
 checks = [
     ("pipeline ok", r["ok"]),
     ("3 roles ran in order", r["agents"] == ["المخطط", "الكاتب", "المراجع"]),
@@ -52,7 +60,7 @@ checks = [
     ("manifest lists the edited copy", [f["path"] for f in r["manifest"]["files"]] == [os.path.abspath(target)]),
     ("source original untouched", sha(src) == src_hash),
     ("reviewer actually ran validate", any(t["tool"] == "validate" for t in r["review_transcript"])),
-    ("arabic summary folder", "المجلد" in r["arabic_summary"]["message"] and r["arabic_summary"]["folder"]),
+    ("arabic summary folder", os.path.dirname(target) == r["arabic_summary"]["folder"] and os.path.isfile(target)),
     ("planner tool-restricted (no patch/validate)", "patch" not in ROLES["planner"]["tools"] and "validate" not in ROLES["planner"]["tools"]),
     ("reviewer tool-restricted (no patch)", "patch" not in ROLES["reviewer"]["tools"]),
 ]
@@ -73,7 +81,7 @@ checks.append(("text verdict: silence is undecided", text_verdict("انتهيت.
 
 def reject_in_prose(n, calls):
     return {"content": "التعديل غير مقبول.", "tool_calls": None}
-shutil.rmtree(out_dir); 
+
 fake = FakeLLM(reject_in_prose)
 r2 = run_pipeline(fake, "عدّل", out_dir, source=src_dir)
 checks.append(("prose rejection -> pipeline not ok", r2["ok"] is False and r2["approved"] is False))
@@ -84,7 +92,6 @@ def reject_then_approve(n, calls):
     if n == 2: return {"content": "انظر الحكم.", "tool_calls": None}
     if n == 3: return calls("r2", "verdict", {"approved": True})
     return {"content": "تم.", "tool_calls": None}
-shutil.rmtree(out_dir)
 fake = FakeLLM(reject_then_approve)
 r3 = run_pipeline(fake, "عدّل", out_dir, source=src_dir)
 checks.append(("verdict false -> fix round -> verdict true -> ok", r3["ok"] is True and fake.counters["reviewer"] == 4 and fake.counters["writer"] == 3))
@@ -106,6 +113,41 @@ pr = None
 try: reg["patch"](src, [{"old_string": "x", "new_string": "y"}])
 except PermissionError: pr = "refused"
 checks.append(("patch tool refuses the source original", pr == "refused" and sha(src) == src_hash))
+
+# Verify the final gate even when the model is fully satisfied.
+from unittest.mock import patch as mock_patch
+from forge import engine
+from forge import agents
+from pathlib import Path
+delivered = set(Path(out_dir).iterdir())
+actual_role = agents.run_role
+def corrupted(action):
+    def role(client, key, task, folder, **kwargs):
+        result = actual_role(client, key, task, folder, **kwargs)
+        if key == "reviewer":
+            action(Path(folder) / "تقرير.docx")
+        return result
+    return role
+
+for label, action in (("missing output", lambda p: p.unlink()),
+                      ("post-check mutation", lambda p: p.write_bytes(p.read_bytes()+b"unexpected"))):
+    with mock_patch.object(agents, "run_role", corrupted(action)):
+        failed = run_pipeline(FakeLLM(), "عدّل", out_dir, source=src_dir)
+    checks.append((label + " withheld", not failed["ok"] and set(Path(out_dir).iterdir()) == delivered))
+
+with mock_patch.object(engine, "validate", return_value={"ok": False, "error": "synthetic rejection"}):
+    failed = run_pipeline(FakeLLM(), "عدّل", out_dir, source=src_dir)
+checks.append(("validation failure withheld", not failed["ok"] and set(Path(out_dir).iterdir()) == delivered))
+
+from forge.verification import verify_values
+try:
+    verify_values(src, target, [{"old_string":"+8%", "new_string":"+9.1%"}],
+                  ["word/document.xml", "word/header1.xml"])
+    rejected = False
+except ValueError:
+    rejected = True
+checks.append(("unrelated changed part rejected", rejected))
+checks.append(("original remains intact after failures", sha(src) == src_hash))
 
 for n, ok in checks: print(("PASS" if ok else "FAIL"), "-", n)
 fails = [n for n, ok in checks if not ok]

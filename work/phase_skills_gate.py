@@ -1,7 +1,13 @@
 # Skills gate: bundled SKILL.md registry, trigger matching, skill/rtl/hijri tools, and
 # auto-loading into the agent pipeline (offline scripted LLM).
 import os, sys, json, shutil, zipfile, hashlib
-sys.path.insert(0, 'D:/DocForge/core')
+from pathlib import Path
+from tempfile import TemporaryDirectory
+ROOT = Path(__file__).resolve().parents[1].as_posix()
+TEMP = TemporaryDirectory()
+SCRATCH = Path(TEMP.name).as_posix()
+FIXTURES = os.environ.get("FORGE_FIXTURES", ROOT + "/work/phase0/out")
+sys.path.insert(0, ROOT + '/core')
 from forge import skills, rtl
 from forge.hijri import convert
 from forge.agents import run_pipeline, get_tools, ROLES
@@ -12,12 +18,15 @@ def check(name, ok): checks.append((name, bool(ok)))
 # --- registry integrity ---
 reg = skills.registry()
 names = [s["name"] for s in reg["skills"]]
-check("8 skills registered, unique names", len(names) == 8 and len(set(names)) == 8)
+check("unique names", len(names) == len(set(names)))
+check("8 enabled by default", sum(s.get("default_enabled", True) for s in reg["skills"]) == 8)
 for s in reg["skills"]:
     base = os.path.join(skills.HERE, s["name"])
     files = [s["entry"]] + s["references"]
     check(f"{s['name']}: all files present", all(os.path.isfile(os.path.join(base, f)) for f in files))
-    vendored = not s["source"]["repo"].startswith("a7isss/")
+    repo = s["source"].get("repo")
+    check(f"{s['name']}: known source", bool(repo) or s["source"].get("type") == "custom")
+    vendored = repo and not repo.startswith("a7isss/")
     check(f"{s['name']}: licence shipped", (not vendored) or os.path.isfile(os.path.join(base, "LICENSE")))
     check(f"{s['name']}: contract within budget", 0 < len(s["contract"]) <= reg["budget"]["contract_chars"])
     check(f"{s['name']}: roles valid", set(s["roles"]) <= set(ROLES))
@@ -33,8 +42,8 @@ check("translation loads translation review", "translation-review-ar-en" in m("w
 check("max_auto respected", len(m("writer", "اكتب خطاب ترجمة جدول هـ 2026 rtl", {"docx", "xlsx"})) <= reg["budget"]["max_auto"])
 check("planner never gets writer-only skills", "arabic-writing" not in m("planner", "اكتب فقرة"))
 check("no trigger -> nothing loaded", m("planner", "hello") == [])
-block, loaded = skills.prompt_block("writer", "عدّل الفقرة", "D:/DocForge/work/phase0/out")
-check("prompt block lists skills + contracts", "## المهارات المتاحة" in block and "arabic-rtl-fixer" in block and loaded)
+block, loaded = skills.prompt_block("writer", "عدّل الفقرة", FIXTURES)
+check("prompt block lists skills + contracts", "## المهارات (" in block and "arabic-rtl-fixer" in block and loaded)
 check("prompt block is small (< 4500 chars)", len(block) < 4500)
 
 # --- skill tool ---
@@ -51,10 +60,10 @@ check("hijri (Arabic digits) -> gregorian", g["ok"] and g["gregorian"] == "2026-
 check("out of range is an Arabic error", not convert("1800-01-01")["ok"])
 
 # --- rtl tools through the agent registry, confined to the workspace ---
-work = 'D:/DocForge/work/phase_skills'
+work = SCRATCH + '/phase_skills'
 shutil.rmtree(work, ignore_errors=True); os.makedirs(f'{work}/src')
-shutil.copy('D:/DocForge/work/phase0/out/arabic_report.docx', f'{work}/src/تقرير.docx')
-shutil.copy('D:/DocForge/work/phase0/out/arabic_deck.pptx', f'{work}/src/عرض.pptx')
+shutil.copy(FIXTURES + '/arabic_report.docx', f'{work}/src/تقرير.docx')
+shutil.copy(FIXTURES + '/arabic_deck.pptx', f'{work}/src/عرض.pptx')
 sha = lambda p: hashlib.sha256(open(p, 'rb').read()).hexdigest()
 src_hash = sha(f'{work}/src/تقرير.docx')
 out = f'{work}/out'
@@ -64,7 +73,9 @@ specs, reg_tools = get_tools(out, {"changed": []}, f'{work}/src')
 check("12 tools exposed", len(specs) == 12)
 a = reg_tools["rtl_audit"]("تقرير.docx")
 check("rtl_audit finds errors in fixture", a["ok"] and a["counts"]["error"] > 0)
-check("rtl_audit judges the edit: unchanged copy has no new issues", a["passed"] and a["new_issues"] == [] and a["preexisting_count"] == len(a["issues"]))
+check("rtl_audit compares all findings before truncating the preview",
+      a["passed"] and a["new_issues"] == [] and a["preexisting_count"] == sum(a["counts"].values())
+      and len(a["issues"]) == min(25, a["preexisting_count"]))
 rr = reg_tools["rtl_repair"]("تقرير.docx")
 check("rtl_repair fixes docx in workspace", rr["ok"] and rr["changed"] and rr["after"]["error"] == 0)
 with zipfile.ZipFile(f'{out}/تقرير.docx') as z:

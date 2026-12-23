@@ -133,7 +133,42 @@ def docx_xml_parts(package: ZipFile) -> list[str]:
     ]
 
 
-def inspect_xml(part: str, data: bytes) -> tuple[int, int, list[Issue]]:
+def paragraph_directions(package: ZipFile) -> dict:
+    """Resolve direct style overrides before basedOn and document defaults."""
+    if "word/styles.xml" not in package.namelist():
+        return {}
+    root = ET.fromstring(package.read("word/styles.xml"))
+    default = enabled(root.find("w:docDefaults/w:pPrDefault/w:pPr/w:bidi", {"w": W_NS}))
+    styles = {}
+    normal = None
+    for style in root.findall(qname("style")):
+        if style.get(qname("type")) != "paragraph":
+            continue
+        key = style.get(qname("styleId"))
+        if not key:
+            continue
+        if style.get(qname("default")) in ("1", "true", "on"):
+            normal = key
+        parent = style.find(qname("basedOn"))
+        styles[key] = (parent.get(W_VAL) if parent is not None else None,
+                       style.find(W_PPR + "/" + W_BIDI))
+    result = {}
+    for key in styles:
+        current = key
+        seen = set()
+        while current in styles and current not in seen:
+            seen.add(current)
+            current, flag = styles[current]
+            if flag is not None:
+                result[key] = enabled(flag)
+                break
+        else:
+            result[key] = default
+    result[None] = result.get(normal, default)
+    return result
+
+
+def inspect_xml(part: str, data: bytes, directions=None) -> tuple[int, int, list[Issue]]:
     root = ET.fromstring(data)
     arabic_count = 0
     mixed_count = 0
@@ -150,7 +185,10 @@ def inspect_xml(part: str, data: bytes) -> tuple[int, int, list[Issue]]:
             issues.append(Issue("error", "BIDI_CONTROL", part, index, f"Hidden bidi controls: {', '.join(sorted(set(controls)))}", text))
 
         ppr = direct_child(paragraph, W_PPR)
-        if not enabled(direct_child(ppr, W_BIDI)):
+        flag = direct_child(ppr, W_BIDI)
+        style = direct_child(ppr, qname("pStyle"))
+        inherited = (directions or {}).get(style.get(W_VAL) if style is not None else None, False)
+        if not (enabled(flag) if flag is not None else inherited):
             issues.append(Issue("error", "MISSING_PARAGRAPH_BIDI", part, index, "Arabic paragraph is missing native w:bidi direction", text))
 
         for run in paragraph.findall(W_R):
@@ -174,11 +212,12 @@ def audit_docx(path: Path) -> AuditResult:
         if "[Content_Types].xml" not in package.namelist() or "word/document.xml" not in package.namelist():
             raise ValueError("Not a DOCX package: required OOXML parts are missing")
         parts = docx_xml_parts(package)
+        directions = paragraph_directions(package)
         arabic = mixed = 0
         issues: list[Issue] = []
         for part in parts:
             try:
-                part_arabic, part_mixed, part_issues = inspect_xml(part, package.read(part))
+                part_arabic, part_mixed, part_issues = inspect_xml(part, package.read(part), directions)
             except ET.ParseError as exc:
                 issues.append(Issue("error", "INVALID_XML", part, None, str(exc), ""))
                 continue

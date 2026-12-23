@@ -10,6 +10,7 @@
       <div class="brand"><img src="src/assets/logo.png" alt="" onerror="this.style.display='none'"/><b>الكاتب</b></div>
       <button id="new-session" class="new-session">＋ مهمة جديدة</button>
       <h3>الجلسات السابقة</h3>
+      <button id="clear-history" class="link-btn">مسح السجل</button>
       <div id="sessions"></div>
       <div class="sidebar-footer">
         <button id="tab-work" class="link-btn">📋 العمل</button>
@@ -25,45 +26,40 @@
       <section id="transcript" aria-live="polite">
         <div class="empty-chat">
           <h1>بمَ نخدمك اليوم؟</h1>
-          <p>اكتب طلبك بشكل طبيعي. إن احتجت ملفات موجودة أو مجلد حفظ محدد، افتح الخيارات.</p>
+          <p>اختر ملفًا واكتب ما تريد تغييره. سنحفظ نسخة منفصلة ونترك الأصل كما هو.</p>
         </div>
       </section>
 
       <section class="composer">
-        <textarea id="task-text" rows="2" placeholder="اكتب طلبك هنا… مثال: عدّل نسبة الإنجاز في التقرير إلى 91%"></textarea>
+        <div class="composer-row">
+          <select id="task" aria-label="نوع المهمة">
+            <option value="edit">تعديل ملف</option>
+            <option value="answer">سؤال عن مستند</option>
+            <option value="draft">مسودة نصية أو محادثة</option>
+            <option value="bootstrap">تعلّم أسلوب المؤسسة</option>
+            <option value="stamp">ختم ملفات PDF</option>
+          </select>
+          <button id="pick-file">اختيار ملف</button>
+          <button id="pick-input">اختيار مجلد</button>
+          <button id="remove-input" hidden>إزالة</button>
+        </div>
+        <input id="input-folder" dir="ltr" aria-label="المصدر المحدد" readonly hidden/>
+        <div id="privacy" class="small" role="status"></div>
+        <textarea id="task-text" aria-label="طلبك" dir="auto" rows="2" placeholder="مثلاً، غيّر نسبة الإنجاز في التقرير إلى 91%"></textarea>
+        <input id="stamp-text" aria-label="نص الختم" placeholder="نص الختم، مثل معتمد" hidden/>
         <div class="composer-row">
           <button id="run" class="primary">إرسال</button>
-          <button id="toggle-options" class="ghost-btn" type="button">⚙️ خيارات</button>
-          <span id="output-hint" class="muted small"></span>
+          <button id="stop" hidden>إيقاف</button>
+          <button id="pick-output">تغيير الحفظ</button>
+          <bdi id="output-hint" dir="ltr" class="small"></bdi>
         </div>
-        <details id="options" class="options">
-          <summary>خيارات (اختيارية)</summary>
+        <input id="output-folder" hidden readonly/>
+        <details class="options">
+          <summary>نمط المؤسسة • اختياري</summary>
           <div class="options-body">
-            <div class="row">
-              <div class="field half">
-                <label>مجلد ملفات المصدر (اختياري)</label>
-                <div class="row"><input id="input-folder" readonly placeholder="اتركه فارغًا إلا إذا أردت العمل على ملفات موجودة"/><button id="pick-input">اختيار…</button></div>
-              </div>
-              <div class="field half">
-                <label>مجلد الحفظ</label>
-                <div class="row"><input id="output-folder" readonly placeholder="تلقائي: سطح المكتب/DocForge"/><button id="pick-output">اختيار…</button></div>
-              </div>
-            </div>
-            <div class="row">
-              <div class="field half">
-                <label>نوع المهمة</label>
-                <select id="task">
-                  <option value="edit">تحرير / إنشاء حسب الطلب</option>
-                  <option value="create" disabled>إنشاء ملف جديد (قريبًا)</option>
-                  <option value="bootstrap">تعلم أسلوب المؤسسة من ملفاتها</option>
-                  <option value="stamp">ختم أو توقيع PDF (بدون تعديل)</option>
-                </select>
-              </div>
-              <div class="field half" id="wrap-stamp-text" style="display:none">
-                <label>نص الختم</label>
-                <input id="stamp-text" placeholder="مثال: معتمد — الإدارة المالية"/>
-              </div>
-            </div>
+            <button id="profile">اختيار مجلد forge-profile لهذه المهمة</button>
+            <bdi id="profile-name" dir="ltr"></bdi>
+            <button id="remove-profile" hidden>إزالة النمط</button>
           </div>
         </details>
       </section>
@@ -77,7 +73,7 @@
     <div id="onboard" hidden>
       <div class="onboard-card">
         <h1>أهلًا بك في الكاتب</h1>
-        <p>مساعدك لإنشاء وتحرير مستندات الأوفيس والـ PDF بأسلوب مؤسستك — بالعربية، من البداية للنهاية.</p>
+        <p>حرّر ملفات Word وExcel وPowerPoint، واسأل عن مستنداتك أو اختم ملفات PDF.</p>
         <p class="onboard-note">للبدء نحتاج مفتاح خدمة ذكاء اصطناعي — ثلاث خطوات، أقل من دقيقة، ويمكنك البدء مجانًا مع Groq.</p>
         <div id="onboard-provider"></div>
         <div class="onboard-actions">

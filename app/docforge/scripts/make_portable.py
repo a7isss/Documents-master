@@ -75,6 +75,14 @@ def main() -> None:
         if not need.exists():
             raise SystemExit(f"missing {need} — run `npm run tauri build` first")
 
+    source = APP.parents[1] / "core" / "forge"
+    installed = res / "python" / "Lib" / "site-packages" / "forge"
+    for item in source.rglob("*"):
+        if not item.is_file() or item.suffix not in (".py", ".md", ".json"):
+            continue
+        bundled = installed / item.relative_to(source)
+        if not bundled.is_file() or bundled.read_bytes() != item.read_bytes():
+            raise SystemExit(f"Bundled engine differs from {item}. Rebuild the runtime first.")
     args.out.mkdir(parents=True, exist_ok=True)
     zpath = args.out / f"AlKatib_{version}_x64-portable.zip"
     root = "AlKatib/"

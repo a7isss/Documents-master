@@ -59,7 +59,9 @@ def main(argv=None):
                 api_key = os.environ.get("FORGE_API_KEY") or spec.get("api_key", "")
                 client = OpenAICompatClient(spec["base_url"], api_key, spec["model"])
                 r = run_pipeline(client, spec["task"], spec["workdir"], source=spec.get("source") or None,
-                                 disabled_skills=spec.get("disabled_skills") or None)
+                                 disabled_skills=spec.get("disabled_skills") or None,
+                                 kind=spec.get("kind", "auto"), context=spec.get("context", ""),
+                                 profile=spec.get("profile"))
         except Exception as e:
             r = {"ok": False, "error": str(e)}
     elif args.cmd == "stamp":

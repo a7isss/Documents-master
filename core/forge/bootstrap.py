@@ -25,6 +25,7 @@ def _norm_ar(w: str) -> str:
 def _scan(folder: str):
     found = {"docx": [], "pptx": [], "pdf": []}
     for root, _dirs, files in os.walk(folder):
+        _dirs[:] = [d for d in _dirs if not d.startswith((".forge-", "AlKatib-")) and d != "forge-profile"]
         if "forge-profile" in root or os.path.basename(root).lower() in ("output", "output2", "__pycache__"):
             continue
         for f in files:
