@@ -611,7 +611,15 @@ def run_pipeline(client, user_task: str, workdir: str, source: str | None = None
     def execute(temp):
         if kind == "auto" and _is_conversational(user_task, workdir, source):
             return _conversational_reply(client, user_task, disabled_skills)
-        if kind not in ("auto", "edit", "answer", "draft"):
+        local = None
+        if kind == "local":
+            from . import local as offline
+            local = offline.interpret(user_task)
+            if local["action"] == "samples":
+                return offline.make_samples(root)
+            if local["action"] in {"number", "replace"} and (not source or not Path(source).is_file()):
+                return fail("اختر ملفًا واحدًا للتعديل المحلي.")
+        if kind not in ("auto", "edit", "answer", "draft", "local"):
             return fail("نوع المهمة غير مدعوم")
         if kind == "draft":
             source_path = None
@@ -630,6 +638,8 @@ def run_pipeline(client, user_task: str, workdir: str, source: str | None = None
             emit({"type": "workspace", "copied": len(prep["copied"]), "kept": 0})
         else:
             folder.mkdir()
+        if local and local["action"] in {"search", "audit"}:
+            return offline.read_only(local, folder)
         task = user_task
         if context:
             task += "\nسياق سابق للمساعدة فقط، لا تكرر التعديلات السابقة:\n" + context[-1800:]
@@ -677,7 +687,12 @@ def run_pipeline(client, user_task: str, workdir: str, source: str | None = None
         from .cell_intent import check_input, parse_cell_edit
         workbooks = [p for p in base.rglob("*") if p.is_file() and p.suffix.lower() == ".xlsx"]
         try:
-            direct = parse_cell_edit(user_task) if workbooks else None
+            if local:
+                direct = local.get("target")
+                if direct and not workbooks:
+                    return fail("اختر ملف Excel لتعديل الخلية.")
+            else:
+                direct = parse_cell_edit(user_task) if workbooks else None
         except ValueError as exc:
             return fail(str(exc))
         if direct and not source_path.is_file():
@@ -746,6 +761,24 @@ def run_pipeline(client, user_task: str, workdir: str, source: str | None = None
                             "arabic_summary": {"message": "القيمة مطابقة بالفعل. لم تُنشأ نسخة.", "folder": ""}}
             finally:
                 book.close()
+        if local:
+            name = source_path.name
+            if direct:
+                edits = [dict(sheet=state["cell_target"][0], cell=direct.address, value=direct.value)]
+            else:
+                if source_path.suffix.lower() != ".docx":
+                    return fail("اختر مستند Word للاستبدال الحرفي.")
+                old, new = offline.field(local, "old"), offline.field(local, "new")
+                state["literal_target"] = (old, new)
+                edits = [dict(old_string=old, new_string=new)]
+            _, tools = get_tools(str(folder), state, str(base))
+            result = tools["patch"](name, edits)
+            if not result["ok"]:
+                return fail(result.get("error", "تعذّر تنفيذ التعديل المحلي."))
+            if result.get("unchanged"):
+                return {"ok": True, "outcome": "unchanged", "manifest": {"files": []},
+                        "arabic_summary": {"message": "لم يتغيّر المحتوى. لم ننشئ نسخة.", "folder": ""}}
+            return publish(folder, base, state, [name], {"agents": ["التحرير المحلي"]})
         if direct and direct.percent:
             task += f"\nالقيمة المطلوب تخزينها في Excel بعد تحويل النسبة هي {direct.value}."
         plan = ({"finished": True, "role": "تحرير مباشر", "final": "حدّد الورقة والخلية وتحقق من القيمة قبل تعديلها. عند تعدد الأوراق اطلب توضيحاً."}
@@ -839,6 +872,6 @@ def run_pipeline(client, user_task: str, workdir: str, source: str | None = None
             result = execute(Path(d))
     except Exception as e:
         result = fail(str(e))
-    result["metrics"] = dict(seconds=round(time.monotonic()-start, 2), calls=getattr(client,"calls",None),
+    result["metrics"] = dict(seconds=round(time.monotonic()-start, 2), calls=0 if kind == "local" else getattr(client,"calls",None),
                              tokens=getattr(client,"tokens",None), estimated=getattr(client, "estimated", False), corrections=max(0,result.get("rounds",1)-1))
     return result

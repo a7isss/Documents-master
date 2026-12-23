@@ -1,8 +1,9 @@
-// الكاتب — main logic: sessions, onboarding, pipeline dispatch.
+import { localAction, localRequest, setAction, showLocal } from "./local";
+// الكاتب — main logic: sessions, pipeline dispatch.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { type Session, load, save, addSession, hasKey, Settings, DEFAULTS, activeProvider, providerReady, skillOverrides } from "./settings";
-import { renderProviderSetup, ensureVerified } from "./provider-setup";
+import { type Session, load, save, addSession, Settings, DEFAULTS, activeProvider, providerReady, skillOverrides } from "./settings";
+import { ensureVerified } from "./provider-setup";
 import { renderSettings } from "./settings-ui";
 import { initApps } from "./apps";
 import { renderSkillsPage } from "./skills-ui";
@@ -12,7 +13,7 @@ import { portableBanner } from "./portable";
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | HTMLButtonElement | HTMLSelectElement;
 const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 let SETTINGS: Settings = structuredClone(DEFAULTS);
-const KIND_AR: Record<string, string> = { edit: "تحرير", answer: "سؤال", draft: "مسودة", bootstrap: "تجهيز النمط", stamp: "ختم" };
+const KIND_AR: Record<string, string> = { local: "محلي", edit: "تحرير", answer: "سؤال", draft: "مسودة", bootstrap: "تجهيز النمط", stamp: "ختم" };
 const kindLabel = (k: string) => KIND_AR[k] ?? k;
 
 const transcriptEl = () => $("transcript") as unknown as HTMLElement;
@@ -58,6 +59,7 @@ async function renderSessions() {
   const box = document.getElementById("sessions")!;
   box.innerHTML = "";
   if (!SETTINGS.sessions.length) {
+    updateRecent();
     box.innerHTML = `<div class="session-item"><span class="d">لا جلسات بعد — ابدأ أول مهمة</span></div>`;
     return;
   }
@@ -91,36 +93,8 @@ async function renderSessions() {
     });
     box.appendChild(el);
   }
+  updateRecent();
 }
-
-async function firstRunCheck(): Promise<Settings> {
-  SETTINGS = await load();
-  updateTaskFields();
-  if (!SETTINGS.onboarded && !hasKey(SETTINGS)) {
-    $("onboard").hidden = false;
-    await renderProviderSetup($("onboard-provider"), () => { $("onboard-key").hidden = false; });
-  }
-  return SETTINGS;
-}
-
-$("onboard-key").addEventListener("click", async () => {
-  const st = await load();
-  st.onboarded = true;
-  await save(st);
-  SETTINGS = st;
-  updateTaskFields();
-  $("onboard").hidden = true;
-  $("onboard-provider").innerHTML = "";
-});
-$("onboard-skip").addEventListener("click", async () => {
-  const st = await load();
-  st.onboarded = true;
-  await save(st);
-  SETTINGS = st;
-  updateTaskFields();
-  $("onboard").hidden = true;
-  $("onboard-provider").innerHTML = "";
-});
 
 let busy = false;
 let session: Session | undefined;
@@ -133,7 +107,9 @@ function reset() {
   profile = "";
   transcriptEl().innerHTML = welcome;
   for (const id of ["input-folder","task-text","stamp-text"]) $(id).value = "";
-  $("task").value = "edit";
+  $("task").value = "local";
+  setAction("command");
+  updateRecent();
   statusEl = null;
   switchTab("work");
   updateTaskFields();
@@ -145,10 +121,16 @@ function selectInput(input: string) {
     transcriptEl().innerHTML = welcome;
   }
   $("input-folder").value = input;
+  updateRecent();
   updateTaskFields();
 }
 
-function actions(files: string[], folder: string) {
+function updateRecent() {
+  const button = document.getElementById("recent-task");
+  if (button) button.hidden = !document.querySelector("#sessions button.session-item");
+}
+
+function actions(files: string[], folder: string, samples = false) {
   if (!folder) return;
   const row = addLine("", "composer-row");
   function button(title: string, fn: () => void) {
@@ -156,10 +138,26 @@ function actions(files: string[], folder: string) {
     b.textContent = title;
     b.onclick = fn;
     row.append(b);
+    return b;
   }
   const open = (path: string) => invoke("open_result", {path}).catch(e => out(String(e),"line err"));
   for (const file of files.filter(f => /\.(docx|xlsx|pptx|pdf)$/i.test(f))) {
     button("فتح النسخة · " + baseName(file), () => open(file));
+    if ($("task").value === "local") {
+      const word = /\.docx$/i.test(file);
+      const use = button(samples ? (word ? "تجربة استبدال نص Word" : "تجربة تعديل خلية Excel")
+        : "استخدام الملف · " + baseName(file), () => {
+        if (busy) return;
+        $("input-folder").value = file;
+        $("task").value = "local";
+        $("task-text").value = "";
+        if (samples) setAction(word ? "replace" : "number", word ? "جدة" : "B2", word ? "الرياض" : "165000");
+        else setAction(word ? "replace" : "number");
+        updateTaskFields();
+      });
+      use.dataset.useFile = file;
+      continue;
+    }
     button("متابعة التعديل · " + baseName(file), () => {
       if (busy) return;
       $("task").value = /\.pdf$/i.test(file) ? "answer" : "edit";
@@ -178,25 +176,27 @@ type Result = {
          metrics?: {seconds:number;calls:number;tokens:number;estimated:boolean;corrections:number}};
 };
 
-async function runJob() {
+async function runJob(samples = false) {
   if (busy) return;
   busy = true;
-  const controls = ["run","new-session","pick-input","pick-file","pick-output","remove-input",
+  const controls = ["local-action","local-first","local-second","run","new-session","pick-input","pick-file","pick-output","remove-input",
     "task","task-text","stamp-text","clear-history","profile","remove-profile","tab-settings","tab-skills"];
   controls.forEach(id => $(id).disabled = true);
   let unlisten: (() => void) | undefined;
   try {
-    const kind = $("task").value;
-    const offline = ["stamp","bootstrap"].includes(kind);
-    let input = kind === "draft" ? "" : $("input-folder").value;
-    const prompt = kind === "stamp" ? $("stamp-text").value.trim() :
+    const kind = samples ? "local" : $("task").value;
+    const local = kind === "local";
+    const request = local ? localRequest(samples) : null;
+    const offline = local || ["stamp","bootstrap"].includes(kind);
+    let input = samples || kind === "draft" ? "" : $("input-folder").value;
+    const prompt = request ? request.prompt : kind === "stamp" ? $("stamp-text").value.trim() :
       kind === "bootstrap" ? kindLabel(kind) : $("task-text").value.trim();
     if (!prompt) return out("اكتب طلبك أولاً.");
-    if (kind !== "draft" && !input) {
-      input = (await invoke<string|null>(offline ? "pick_folder" : "pick_document", {title:"اختر مجلد الملفات"})) ?? "";
+    if (!samples && kind !== "draft" && !input) {
+      input = (await invoke<string|null>(offline && !local ? "pick_folder" : "pick_document", {title:"اختر مجلد الملفات"})) ?? "";
       if (!input) return;
       selectInput(input);
-      return out("راجع المصدر المحدد ثم اضغط إرسال.");
+      return out(local ? "راجع الملف ثم اضغط تنفيذ محلي." : "راجع المصدر المحدد ثم اضغط إرسال.");
     }
     if (kind === "edit" && /\.pdf$/i.test(input)) return out("اختر سؤالًا عن المستند أو ختم ملفات PDF. تعديل نص PDF غير متاح.");
     SETTINGS = await load();
@@ -227,14 +227,15 @@ async function runJob() {
     const context = session?.turns?.slice(-3).map(t=>[t.prompt,t.reply].join("\n")).join("\n") ?? "";
     $("stop").hidden = false;
     const res = await invoke<Result>("run_job", {
-      inputFolder: input, outputFolder: $("output-folder").value, task: kind, taskText: prompt,
-      baseUrl: prov.baseUrl, model: prov.model, apiKey: offline ? "" : prov.apiKey.trim(),
-      disabledSkills: skillOverrides(SETTINGS), context, profile: profile || null,
+      inputFolder: input, outputFolder: $("output-folder").value, task: kind, taskText: request?.payload ?? prompt,
+      baseUrl: offline ? "" : prov.baseUrl, model: offline ? "" : prov.model, apiKey: offline ? "" : prov.apiKey.trim(),
+      disabledSkills: offline ? [] : skillOverrides(SETTINGS), context: offline ? "" : context, profile: offline ? null : profile || null,
     });
     clearStatus();
     const raw = res.raw;
     const stats = raw?.metrics;
-    if (stats) log.querySelector("summary")!.textContent +=
+    if (local) log.querySelector("summary")!.textContent = "تنفيذ محلي · دون اتصال بمزوّد";
+    else if (stats) log.querySelector("summary")!.textContent +=
       ` · ${stats.seconds} ث · ${stats.calls} طلبات · ${stats.tokens || "غير متاح"} رموز${stats.estimated ? " تقريبًا" : ""} · ${stats.corrections} تصحيحات`;
     const changes = raw?.changes?.map(c => [c.file,c.location,c.before + " → " + c.after].join(" · ")) ?? [];
     const message = [raw?.reply || res.message, !res.ok && raw?.review].filter(Boolean).join("\n");
@@ -257,12 +258,13 @@ async function runJob() {
       }
       receipt.append("اجتازت النسخة فحص الفتح ومطابقة التعديلات المحفوظة.");
     }
-    actions(res.files, res.folder);
+    actions(res.files, res.folder, samples);
     if (res.profile) await renderSamplePane(addLine("","samples"), res.profile);
     if (res.ok) {
       $("task-text").value = "";
       $("stamp-text").value = "";
-      if (raw?.outcome === "edited") input = res.files.length === 1 ? res.files[0] : res.folder;
+      if (samples) input = "";
+      else if (raw?.outcome === "edited") input = res.files.length === 1 ? res.files[0] : res.folder;
       $("input-folder").value = input;
     }
     const turns = [...(session?.turns ?? []), {prompt,reply,files:res.files,folder:res.folder}].slice(-20);
@@ -319,24 +321,39 @@ function describeProgress(e: ProgressEvent): string | null {
 
 function updateTaskFields() {
   const t = $("task").value;
-  const offline = t === "stamp" || t === "bootstrap";
-  const draft = t === "draft";
+  const local = t === "local";
+  const offline = local || t === "stamp" || t === "bootstrap";
+  const draft = t === 'draft';
+  showLocal(local);
+  const welcome = document.querySelector<HTMLElement>(".empty-chat");
+  if (welcome) {
+    welcome.querySelector<HTMLElement>(".local-badge")!.hidden = !local;
+    welcome.querySelector<HTMLElement>("small")!.hidden = !local;
+    welcome.querySelector<HTMLElement>("#try-samples")!.hidden = !local;
+    welcome.querySelector<HTMLElement>("#start-file")!.hidden = draft || (offline && !local);
+    welcome.querySelector("h1")!.textContent = local ? "بأي ملف نبدأ؟" : kindLabel(t);
+    welcome.querySelector("p")!.textContent = local
+      ? "ابحث، أو غيّر نصًا أو رقمًا، أو افحص اتجاه العربية. يبقى الأصل كما هو."
+      : draft ? "اكتب طلبك للحصول على مسودة داخل المحادثة." : "اختر المصدر وراجع تفاصيل المهمة قبل التنفيذ.";
+  }
+  $("run").textContent = local ? "تنفيذ محلي" : "إرسال";
+
   const input = $("input-folder").value;
   $("input-folder").hidden = !input || draft;
   $("remove-input").hidden = !input || draft;
-  $("pick-file").hidden = offline || draft;
-  $("pick-input").hidden = draft;
+  $("pick-file").hidden = (offline && !local) || draft;
+  $("pick-input").hidden = draft || (local && ["replace","number"].includes(localAction()));
   $("stamp-text").hidden = t !== "stamp";
-  $("task-text").hidden = offline;
+  $("task-text").hidden = local ? localAction() !== "command" : offline;
   ($("task-text") as unknown as HTMLTextAreaElement).placeholder =
-      t === "edit" ? "مثلاً، غيّر نسبة الإنجاز إلى 91% أو اكتب «نسّق الملف»" : draft ? "اكتب طلبك للحصول على نص هنا، دون إنشاء ملف" : "ماذا تريد أن تعرف عن الملف؟";
+      local ? "مثلاً، استبدل «جدة» ب«الرياض»" : t === "edit" ? "مثلاً، غيّر نسبة الإنجاز إلى 91% أو اكتب «نسّق الملف»" : draft ? "اكتب طلبك للحصول على نص هنا، دون إنشاء ملف" : "ماذا تريد أن تعرف عن الملف؟";
   $("profile-name").closest("details")!.hidden = offline;
   $("profile-name").textContent = profile;
   $("remove-profile").hidden = !profile;
   $("output-hint").textContent = $("output-folder").value;
   $("output-hint").hidden = $("pick-output").hidden = draft || t === "answer";
   const provider = activeProvider(SETTINGS);
-  $("privacy").textContent = offline ? "تتم المعالجة على جهازك." :
+  $("privacy").textContent = local ? "يبقى الملف والطلب على جهازك. تُحفظ التعديلات في نسخة جديدة." : offline ? "تتم المعالجة على جهازك." :
     `سيُرسل طلبك وسياق المهمة${draft ? "" : " ومقتطفات من الملفات المحددة"}${profile ? " وبيانات النمط" : ""} إلى ${provider.name}.`;
 }
 
@@ -374,9 +391,23 @@ $("clear-history").onclick = async () => {
   reset();
   await renderSessions();
 };
-$("run").onclick = runJob;
+$("run").onclick = () => void runJob();
+$("local-action").onchange = () => { setAction(localAction()); updateTaskFields(); };
+transcriptEl().addEventListener("click", e => {
+  if (busy) return;
+  const id = (e.target as HTMLElement).id;
+  if (id === "start-file") $("pick-file").click();
+  if (id === "try-samples") { reset(); void runJob(true); }
+  if (id === "recent-task") document.querySelector<HTMLButtonElement>("#sessions .session-item")?.click();
+});
 $("task").onchange = () => {
   const kind = $("task").value;
+  if (session && session.kind !== kind && (kind === "local" || session.kind === "local")) {
+    // Keep the chosen file, but never send local history to a provider.
+    session = undefined;
+    transcriptEl().innerHTML = welcome;
+    updateRecent();
+  }
   if (["stamp","bootstrap","draft"].includes(kind) || ["stamp","bootstrap","draft"].includes(session?.kind ?? "")) {
     session = undefined;
     $("input-folder").value = "";
@@ -427,7 +458,8 @@ document.addEventListener("keydown", (e: KeyboardEvent) => {
 });
 
 (async () => {
-  const st = await firstRunCheck();
+  const st = SETTINGS = await load();
+  if (!st.onboarded) { st.onboarded = true; await save(st); }
   if (st.folders.input) { st.folders.input = ""; await save(st); }
   if (st.folders.output) {
     ($("output-folder") as HTMLInputElement).value = st.folders.output;

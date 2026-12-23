@@ -25,14 +25,15 @@ export async function portableBanner(host: HTMLElement) {
   if (!st.portable || s.portablePrompted || st.desktop || st.startMenu) return;
   host.hidden = false;
   host.innerHTML = `
-    <span>تستخدم النسخة المحمولة من الكاتب. هل نضيف اختصارًا على سطح المكتب وفي قائمة ابدأ لتصل إليه بسهولة؟</span>
+    <span>إضافة اختصارات لسطح المكتب وقائمة ابدأ؟</span>
     <span class="banner-actions">
-      <button class="primary" id="pb-yes">أضف الاختصارات</button>
+      <button class="primary" id="pb-yes">إضافة</button>
       <button id="pb-no">لا، شكرًا</button>
     </span>`;
   const done = async (msg?: string) => {
-    s.portablePrompted = true;
-    await save(s);
+    const current = await load();
+    current.portablePrompted = true;
+    await save(current);
     if (msg) { host.innerHTML = `<span>${msg}</span>`; setTimeout(() => { host.hidden = true; }, 4000); }
     else host.hidden = true;
   };

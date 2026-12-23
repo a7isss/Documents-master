@@ -38,7 +38,7 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(done=>server.listen(0,"127.0.0.1",done));
 const baseUrl="http://127.0.0.1:"+server.address().port+"/v1";
-if(mode==="upgrade")writeFileSync(store,JSON.stringify({"alkatib.settings.v1":JSON.stringify({onboarded:true,providers:[{id:"custom",name:"Synthetic",active:true,verified:true,apiKey:"test-only",baseUrl,model:"scripted"}]})}));
+if(mode==="upgrade" || mode==="local-configured")writeFileSync(store,JSON.stringify({"alkatib.settings.v1":JSON.stringify({onboarded:true,providers:[{id:"custom",name:"Synthetic",active:true,verified:true,apiKey:"test-only",baseUrl,model:"scripted"}]})}));
 const socket=createServer();
 await new Promise(done=>socket.listen(0,"127.0.0.1",done));
 const port=socket.address().port;
@@ -61,8 +61,73 @@ try{
   const invoke=(command,args={})=>page.evaluate(([cmd,params])=>window.__TAURI_INTERNALS__.invoke(cmd,params),[command,args]);
   assert.equal((await invoke("portable_status")).portable,existsSync(join(dirname(exe),"portable.flag")));
   console.log(mode,"startup through app initialization ms",Date.now()-start);
+  if(mode.startsWith("local")){
+  const startCalls=count;
+  await page.context().setOffline(true);
+  await page.screenshot({path:join(root,mode+"-welcome.png")});
+  assert.equal(await page.locator("#onboard:visible").count(),0);
+  assert.equal(await page.inputValue("#task"),"local");
+  await page.waitForFunction(()=>document.querySelector("#output-folder").value);
+  const saved=JSON.parse(await invoke("load_settings",{key:"alkatib.settings.v1"}));
+  if(mode==="local-fresh")assert(!saved.providers.some(p=>p.apiKey));
+  if(mode==="local-configured")assert.equal(saved.providers[0].baseUrl,baseUrl);
+  saved.folders.output=out;
+  await invoke("save_settings",{key:"alkatib.settings.v1",value:JSON.stringify(saved)});
+  await page.evaluate(path=>document.getElementById("output-folder").value=path,out);
+  await page.click("#try-samples");
+  await page.locator("[data-use-file]").first().waitFor();
+  const choose=async ext=>page.locator('[data-use-file$=".'+ext+'"]').first().click();
+  await choose("docx");
+  const select=action=>page.selectOption("#local-action",action);
+  async function runAndWait(){
+    await page.click("#run");
+    await page.waitForFunction(()=>!document.querySelector("#run").disabled);
+  }
+  await select("search");
+  await page.fill("#local-first","جدة");
+  await runAndWait();
+  assert.match(await page.innerText("#transcript"),/نتائج البحث/);
+  await select("audit");
+  await runAndWait();
+  assert.match(await page.innerText("#transcript"),/فحص اتجاه/);
+  await select("replace");
+  await page.fill("#local-first","جدة");
+  await page.fill("#local-second","الرياض");
+  await runAndWait();
+  const word=await page.inputValue("#input-folder");
+  if(await page.locator("#pb-no").isVisible()){
+    await page.click("#pb-no");
+    await page.waitForSelector("#portable-banner",{state:"hidden"});
+    const after=JSON.parse(await invoke("load_settings",{key:"alkatib.settings.v1"}));
+    assert.equal(after.sessions[0].input,word);
+    assert.equal(after.folders.output,out);
+  }
+  await page.screenshot({path:join(root,mode+"-word.png")});
+  assert.equal(await page.locator(".receipt").count(),1);
+  await page.click("#new-session");
+  await page.click("#try-samples");
+  await choose("xlsx");
+  await select("number");
+  await page.fill("#local-first","B2");
+  await page.fill("#local-second","١٦٥٠٠٠");
+  await runAndWait();
+  const book=await page.inputValue("#input-folder");
+  assert.equal(await page.locator(".receipt").count(),1);
+  await select("command");
+  await page.fill("#task-text","لخص الملف");
+  await runAndWait();
+  assert.equal(await page.inputValue("#input-folder"),book);
+  assert.equal(await page.inputValue("#task-text"),"لخص الملف");
+  await page.click("#new-session");
+  await page.click("#recent-task");
+  assert.equal(await page.inputValue("#input-folder"),book);
+  assert.equal(count,startCalls);
+  writeFileSync(join(root,mode+".json"),JSON.stringify([word,book]));
+  console.log("PASS offline sample, search, audit, Word, Excel, unsupported request, no provider calls",Date.now()-start);
+
+  } else {
   if(mode==="fresh"){await page.click("#onboard-skip");await page.waitForSelector("#onboard",{state:"hidden"})}
-  if(mode==="upgrade"){
+  if(mode==="upgrade" || mode==="restored"){
     const migrated=JSON.parse(await invoke("load_settings",{key:"alkatib.settings.v1"}));
     assert.equal(migrated.providers[0].apiKey,"test-only");
     assert(!readFileSync(store,"utf8").includes("test-only"));
@@ -93,6 +158,11 @@ try{
   assert(pack.files.every(f=>existsSync(f)));
   writeFileSync(join(root,mode+".json"),JSON.stringify(pack.files));
   console.log("PASS native cancellation, invalid value blocked, saved verified workbook and three-file batch",count);
+  }
+}catch(e){
+  const pg=browser?.contexts()[0]?.pages()[0];
+  if(pg)console.log((await pg.innerText("body")).slice(-850));
+  throw e;
 }finally{
   await browser?.close();
   if(proc.exitCode===null)proc.kill();

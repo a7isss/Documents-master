@@ -109,26 +109,9 @@ button.primary:disabled { opacity: 0.6; cursor: wait; }
 #page-work { display: flex; flex-direction: column; }
 
 
-/* onboarding */
-#onboard {
-  position: fixed; inset: 0; background: rgba(28,25,23,.45);
-  display: flex; align-items: center; justify-content: center; z-index: 50;
-}
-.onboard-card {
-  background: #fff; border-radius: 18px; padding: 30px 34px; max-width: 460px; text-align: center;
-  box-shadow: 0 20px 50px rgba(0,0,0,.18);
-}
-.onboard-card h1 { margin: 0 0 8px; font-size: 1.4rem; }
-.onboard-card p { color: var(--muted); margin: 6px 0; }
-.onboard-note { font-weight: 600; color: var(--ink) !important; }
-.onboard-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
-
 /* settings page */
 #page-settings { display: flex; flex-direction: column; gap: 16px; }
 #page-settings .card h2 { font-size: 1.05rem; margin: 0 0 12px; }
-/* provider setup (settings + onboarding) */
-.onboard-card { max-width: 560px; max-height: 92vh; overflow-y: auto; }
-.onboard-card .prov { text-align: start; margin-top: 14px; }
 .prov { display: flex; flex-direction: column; gap: 8px; }
 .prov label { font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .prov select, .prov input { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
@@ -286,3 +269,38 @@ html[dir="ltr"] .skill-toggle input:checked + .toggle-track::after { transform: 
 .app-consent::backdrop {background:#10243e90}
 .app-consent pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:30vh;overflow:auto;padding:12px;background:#eff4f9}
 .app-consent button {padding:9px 16px;margin:16px 0 0 12px;cursor:pointer}
+
+/* Local workspace */
+.empty-chat {max-width:600px;padding:16px 12px;line-height:1.65;color:#57534e}
+.empty-chat h1 {margin:10px 0 4px;font-size:1.8rem}
+.local-badge {display:inline-block;color:#115e59;background:#d9f2e9;border:1px solid #bde6d8;border-radius:20px;font-size:.82rem;font-weight:600;padding:3px 14px}
+.start-actions {display:flex;justify-content:center;gap:10px;margin:20px 0 10px;flex-wrap:wrap}
+.start-actions button {padding:10px 22px}
+#local-tools {padding:10px 14px;background:#fff;border:1px solid #d9e3df;border-radius:14px}
+.local-fields {display:flex;gap:10px;align-items:end}
+.local-fields label {display:grid;gap:4px;flex:1;min-width:0}
+.local-fields label:first-child {flex:0 1 187px}
+.local-fields input,.local-fields select {width:100%;min-width:0;padding:7px 9px;font-size:.94rem;font-weight:400}
+#local-help {color:#52605a;margin-block-start:6px}
+#privacy {line-height:1.55}
+#page-work button:focus-visible, #page-work input:focus-visible, #page-work select:focus-visible {outline:3px solid #b37932;outline-offset:2px}
+#page-work:has(#local-tools:not([hidden])) #task-text {min-height:45px;padding:9px 14px}
+#page-work:has(#local-tools:not([hidden])) #output-hint {font-size:.77rem}
+@media(max-height:660px){
+ .empty-chat {padding:4px 0}
+ .empty-chat h1 {font-size:1.24rem;margin:0}
+ .empty-chat p,.empty-chat small {font-size:.8rem}
+ .start-actions {margin:6px 0}
+ .start-actions button,.composer button,.composer select {padding:6px 10px}
+ #local-tools {padding:6px 10px}
+ .local-badge {display:none}
+ #page-work:has(#local-tools:not([hidden])) #task-text {height:45px}
+}
+
+
+#local-tools:has(#local-a[hidden]) {display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+#local-tools:has(#local-a[hidden]) .local-fields {flex:0 1 190px}
+#local-tools:has(#local-a[hidden]) #local-help {flex:1;min-width:180px}
+
+#portable-banner {font-size:.84rem;padding:6px 12px;margin-block-end:6px}
+#portable-banner button {padding:5px 12px}

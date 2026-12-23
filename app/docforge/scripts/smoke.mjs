@@ -40,6 +40,14 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0]);
   await page.getByText("D:/Results",{exact:true}).waitFor();
+  assert.equal(await page.inputValue("#task"),"local");
+  assert.equal(await page.locator("#onboard:visible").count(),0);
+  await page.screenshot({path:"dist/offline-home.png"});
+  await page.selectOption("#local-action","number");
+  await page.setViewportSize({width:820,height:560});
+  await page.screenshot({path:"dist/offline-cell.png"});
+  assert.ok(await page.evaluate(()=>document.querySelector(".composer").scrollWidth <= document.querySelector(".composer").clientWidth + 1));
+  await page.selectOption("#task","edit");
   const input = page.locator("#task-text");
   await input.fill("عدّل نسبة الإنجاز");
   await input.press("Enter");
@@ -65,6 +73,7 @@ try {
   await page.click("#stop");
   await page.getByText("stopped",{exact:true}).waitFor();
   await page.click("#new-session");
+  await page.selectOption("#task","edit");
   await page.click("#pick-file");
   await input.fill("غيّر نسبة الإنجاز إلى 91% في Q4 2026");
   for(const [width,height] of [[1080,720],[820,560]]){

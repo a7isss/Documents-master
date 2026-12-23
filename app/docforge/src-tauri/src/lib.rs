@@ -109,6 +109,9 @@ fn run_process(
     scratch: Option<&Path>,
 ) -> Result<serde_json::Value, String> {
     let mut cmd = Command::new(python(app));
+    if api_key.is_none() {
+        cmd.env_remove("FORGE_API_KEY");
+    }
     if let Some(dir) = scratch {
         cmd.env("TEMP", dir).env("TMP", dir).env("TMPDIR", dir);
     }
@@ -365,10 +368,16 @@ fn run_job_blocking(
             } else {
                 Some(input_folder.clone())
             };
-            let mut spec = serde_json::json!({
-                "task": task_text, "workdir": staged, "kind": task, "context": context.unwrap_or_default(), "profile": profile, "base_url": base_url, "model": model,
-                "disabled_skills": disabled_skills
-            });
+            // The local path never forwards a provider, credential or previous conversation.
+            let mut spec = if task == "local" {
+                serde_json::json!({"task":task_text,"kind":"local","workdir":staged})
+            } else {
+                serde_json::json!({
+                    "task": task_text, "workdir": staged, "kind": task,
+                    "context": context.unwrap_or_default(), "profile": profile,
+                    "base_url": base_url, "model": model, "disabled_skills": disabled_skills
+                })
+            };
             if let Some(src) = source {
                 spec["source"] = serde_json::Value::String(src);
             }
@@ -386,7 +395,7 @@ fn run_job_blocking(
             let res = run_process(
                 &app,
                 &["agent", &spec_path.to_string_lossy()],
-                Some(&api_key),
+                if task == "local" { None } else { Some(&api_key) },
                 Some(scratch),
             );
             let _ = std::fs::remove_file(&spec_path); // wipe spec (contains task details)

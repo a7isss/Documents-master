@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar-SA" dir="rtl">
   <head>
     <meta charset="UTF-8" />
     <title>الكاتب — مصنع المستندات</title>
@@ -25,15 +25,23 @@
 
       <section id="transcript" aria-live="polite">
         <div class="empty-chat">
-          <h1>بمَ نخدمك اليوم؟</h1>
-          <p>اختر ملفًا واكتب ما تريد تغييره. سنحفظ نسخة منفصلة ونترك الأصل كما هو.</p>
+          <span class="local-badge">على جهازك · مجانًا</span>
+          <h1>بأي ملف نبدأ؟</h1>
+          <p>ابحث، أو غيّر نصًا أو رقمًا، أو افحص اتجاه العربية. يبقى الأصل كما هو.</p>
+          <div class="start-actions">
+            <button id="start-file" class="primary">اختيار ملف</button>
+            <button id="try-samples">تجربة ملفات جاهزة</button>
+            <button id="recent-task" hidden>آخر مهمة</button>
+          </div>
+          <small>تعمل الأدوات المحلية دون حساب أو اتصال بالإنترنت.</small>
         </div>
       </section>
 
       <section class="composer">
         <div class="composer-row">
           <select id="task" aria-label="نوع المهمة">
-            <option value="edit">تعديل ملف</option>
+            <option value="local">أدوات محلية</option>
+            <option value="edit">تحرير بالذكاء الاصطناعي</option>
             <option value="answer">سؤال عن مستند</option>
             <option value="draft">مسودة نصية أو محادثة</option>
             <option value="bootstrap">تعلّم أسلوب المؤسسة</option>
@@ -45,6 +53,20 @@
         </div>
         <input id="input-folder" dir="ltr" aria-label="المصدر المحدد" readonly hidden/>
         <div id="privacy" class="small" role="status"></div>
+        <section id="local-tools" aria-label="أدوات محلية">
+          <div class="local-fields">
+            <label>الأداة<select id="local-action">
+              <option value="command">أمر مكتوب</option>
+              <option value="replace">استبدال نص Word</option>
+              <option value="number">تعديل خلية Excel</option>
+              <option value="search">بحث في الملفات</option>
+              <option value="audit">فحص اتجاه العربية</option>
+            </select></label>
+            <label id="local-a" hidden><span id="label-a"></span><input id="local-first" maxlength="500"></label>
+            <label id="local-b" hidden><span id="label-b"></span><input id="local-second" maxlength="500"></label>
+          </div>
+          <div class="small" id="local-help"></div>
+        </section>
         <textarea id="task-text" aria-label="طلبك" dir="auto" rows="2" placeholder="مثلاً، غيّر نسبة الإنجاز في التقرير إلى 91%"></textarea>
         <input id="stamp-text" aria-label="نص الختم" placeholder="نص الختم، مثل معتمد" hidden/>
         <div class="composer-row">
@@ -68,20 +90,6 @@
 <main id="page-apps" hidden></main>
 <main id="page-skills" hidden></main>
 <main id="page-settings" hidden></main>
-
-    <!-- first-run onboarding -->
-    <div id="onboard" hidden>
-      <div class="onboard-card">
-        <h1>أهلًا بك في الكاتب</h1>
-        <p>حرّر ملفات Word وExcel وPowerPoint، واسأل عن مستنداتك أو اختم ملفات PDF.</p>
-        <p class="onboard-note">للبدء نحتاج مفتاح خدمة ذكاء اصطناعي — ثلاث خطوات، أقل من دقيقة، ويمكنك البدء مجانًا مع Groq.</p>
-        <div id="onboard-provider"></div>
-        <div class="onboard-actions">
-          <button id="onboard-key" class="primary" hidden>ابدأ الآن ←</button>
-          <button id="onboard-skip">لاحقًا</button>
-        </div>
-      </div>
-    </div>
 
     <script type="module" src="src/main.ts"></script>
   </body>
