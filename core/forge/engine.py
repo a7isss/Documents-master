@@ -109,7 +109,7 @@ def patch_oxml(path: str, edits: list[dict], out: str | None = None) -> dict:
         applied = r.get("applied", 0)
         if applied and not r.get("error"):
             tmp_written = os.path.exists(tmp) and os.path.getsize(tmp) > 0
-        if not applied or r.get("error"):
+        if applied != len(edits) or r.get("error"):
             return {"ok": False, "tool": "patch",
                     "error": r.get("error") or "لم يُطبَّق أي تعديل — تحقق من العناوين أو النص القديم",
                     "applied": applied, "results": r.get("results")}
@@ -158,17 +158,18 @@ def patch(path: str, edits: list[dict], mode: str = "auto", out: str | None = No
 # ---------- VALIDATE ----------
 
 def _zip_hashes(p: str) -> dict:
-    z = zipfile.ZipFile(p)
-    return {n: hashlib.md5(z.read(n)).hexdigest() for n in z.namelist()}
+    with zipfile.ZipFile(p) as z:
+        return {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()}
 
 def _docx_rtl_counts(p: str) -> dict:
     try:
-        xml = zipfile.ZipFile(p).read("word/document.xml").decode("utf8")
+        with zipfile.ZipFile(p) as z:
+            xml = z.read("word/document.xml").decode("utf8")
         return {"bidi": xml.count("<w:bidi"), "rtl": xml.count("<w:rtl")}
     except (zipfile.BadZipFile, KeyError):
         return {}
 
-def validate(original: str, edited: str) -> dict:
+def validate(original: str, edited: str, *, repair=False) -> dict:
     """Post-edit QA: file opens cleanly, parts intact, untouched parts preserved, RTL preserved."""
     bad = _ensure(original) or _ensure(edited)
     if bad: return {**bad, "tool": "validate"}
@@ -179,18 +180,24 @@ def validate(original: str, edited: str) -> dict:
             result["parts_total"] = len(h0)
             result["changed_parts"] = sorted(n for n in h0 if h0[n] != h1.get(n))
             result["missing_parts"] = sorted(n for n in h0 if n not in h1)
-            result["byte_preserved"] = not result["missing_parts"]
+            result["added_parts"] = sorted(h1.keys() - h0.keys())
+            result["parts_preserved"] = not (result["missing_parts"] or result["added_parts"])
+            result["byte_preserved"] = h0 == h1
+            if not result["parts_preserved"]:
+                result.update(ok=False, error="تغيّرت بنية الملف")
             r0, r1 = _docx_rtl_counts(original), _docx_rtl_counts(edited)
-            if r0 and r0 != r1:
+            if r0 and r0 != r1 and not repair:
                 result["ok"] = False
                 result["error"] = f"تغيرت إشارات RTL: {r0} -> {r1}"
-            elif r0:
+            elif r0 and r0 == r1:
                 result["rtl_preserved"] = True
         # plain parse-back via the reader (readoc lacks pptx -> edit2docs analyze fallback)
         if edited.lower().endswith(".pptx"):
             from edit2docs import run_tool
             try:
-                run_tool("analyze_doc", {"doc": edited})
+                parsed = run_tool("analyze_doc", {"doc": edited})
+                if parsed.get("error"):
+                    raise ValueError(parsed["error"])
                 result["opens_cleanly"] = True
             except Exception as e:
                 result["ok"] = False

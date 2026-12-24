@@ -1,6 +1,9 @@
 fn main() {
     const COMMANDS: &[&str] = &[
         "pick_folder",
+        "pick_document",
+        "stop_job",
+        "open_result",
         "run_job",
         "capture_forms",
         "check_provider",

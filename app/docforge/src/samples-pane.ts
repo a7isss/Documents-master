@@ -93,6 +93,11 @@ export async function renderSamplePane(container: HTMLElement, profile: any) {
     pane.appendChild(row);
   }
 
+  if (!forms.length && profile.profile?.ready) {
+    const info = document.createElement("p");
+    info.textContent = `اكتمل تجهيز النمط. المصطلحات المستخلصة ${profile.profile.glossary_terms ?? 0}، والقوالب ${profile.profile.templates?.length ?? 0}. لاستخدامه اختر مجلد forge-profile من خيارات نمط المؤسسة.`;
+    pane.appendChild(info);
+  }
   const src = document.createElement("div");
   src.className = "mini path-line";
   src.textContent = String(profile.profile?.corpus?.root ?? "");

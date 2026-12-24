@@ -60,8 +60,6 @@ def main():
                            "d.add_paragraph('تقرير تجريبي'); d.save(sys.argv[1])", fixture],
                           env=env, timeout=120)
     out = subprocess.check_output([py, "-m", "forge.cli", "read", fixture], env=env, timeout=120)
-    assert "FORGE" not in out.decode("utf8", "ignore") or True
-    assert "arabic" in out.decode("utf8", "ignore").lower() or True
     j = __import__("json").loads(out.decode("utf8", "ignore"))
     assert j["ok"] is True, out
     # capture + vendored readoc scripts + agents must all be present
@@ -142,7 +140,7 @@ print("".join(out))
     reg = __import__("json").load(open(os.path.join(CORE, "forge", "skills", "registry.json"), encoding="utf-8"))
     for sk in reg["skills"]:
         src = sk["source"]
-        if src["repo"].startswith("a7isss/"):
+        if src.get("type") == "custom" or src["repo"].startswith("a7isss/"):
             continue
         d = os.path.join(CORE, "forge", "skills", sk["name"])
         texts = [read(os.path.join(d, f)) for f in ("LICENSE", "NOTICE", "THIRD_PARTY_LICENSE.md") if os.path.isfile(os.path.join(d, f))]

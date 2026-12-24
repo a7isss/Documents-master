@@ -37,7 +37,7 @@ def _issues(result, limit: int = 25) -> list[dict]:
              "message": i.message} for i in result.issues[:limit]]
 
 
-def audit(path: str) -> dict:
+def audit(path: str, *, limit=25) -> dict:
     """Read-only structural audit of Arabic/RTL properties."""
     kind = _kind(path)
     if not kind:
@@ -51,7 +51,7 @@ def audit(path: str) -> dict:
         return {"ok": False, "tool": "rtl_audit", "error": f"تعذّر فحص الملف: {e}"}
     c = r.counts()
     return {"ok": True, "tool": "rtl_audit", "file": path, "passed": c["error"] == 0,
-            "counts": c, "issues": _issues(r),
+            "counts": c, "issues": _issues(r, limit),
             "hint": "شغّل rtl_repair لإصلاح الأخطاء" if c["error"] else "لا أخطاء RTL بنيوية"}
 
 
@@ -110,6 +110,42 @@ def _undeclared_ignorable(xml: bytes) -> list[str]:
     return out
 
 
+def _word_percentage_direction(data: bytes) -> bytes:
+    """A signed percent alone in a table cell needs a left-to-right numeric run."""
+    from lxml import etree
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    root = etree.fromstring(data)
+    changed = False
+    for p in root.iterfind(f".//{w}tc/{w}p"):
+        value = "".join(t.text or "" for t in p.iter(w+"t")).strip()
+        if not re.fullmatch(r"[+−-]?\d+(?:[.,٫]\d+)?[%٪]", value):
+            continue
+        props = p.find(w+"pPr")
+        if props is None or props.find(w+"bidi") is None:
+            continue
+        # Preserve the visual alignment of the RTL column when switching its
+        # number to LTR. Word mirrors paragraph left/right in a bidi paragraph.
+        bidi = props.find(w+"bidi")
+        if bidi.get(w+"val", "1") not in ("0", "false", "off"):
+            jc = props.find(w+"jc")
+            if jc is None:
+                jc = etree.Element(w+"jc")
+                later = {"textDirection", "textAlignment", "textboxTightWrap", "outlineLvl",
+                         "divId", "cnfStyle", "rPr", "sectPr", "pPrChange"}
+                pos = next((i for i, child in enumerate(props) if child.tag in {w+k for k in later}), len(props))
+                props.insert(pos, jc)
+                jc.set(w+"val", "right")
+            else:
+                align = jc.get(w+"val")
+                if align in ("left", "right", "start", "end"):
+                    jc.set(w+"val", "right" if align in ("left", "start") else "left")
+        for flag in list(p.iter(w+"rtl")) + list(p.iter(w+"bidi")):
+            if flag.get(w+"val") != "0":
+                flag.set(w+"val", "0")
+                changed = True
+    return etree.tostring(root, encoding="utf-8", xml_declaration=True) if changed else data
+
+
 def _fix_package(orig_path: str, tmp_path: str) -> list[str]:
     """Rewrite tmp so every changed XML part keeps the original root declarations."""
     problems = []
@@ -122,6 +158,8 @@ def _fix_package(orig_path: str, tmp_path: str) -> list[str]:
         zw.comment = comment
         for info, data in items:
             o = orig.get(info.filename)
+            if info.filename == "word/document.xml":
+                data = _word_percentage_direction(data)
             if o is not None and data != o and info.filename.endswith(".xml"):
                 data = _restore_declarations(o, data)
                 bad = _undeclared_ignorable(data)
@@ -134,7 +172,7 @@ def _fix_package(orig_path: str, tmp_path: str) -> list[str]:
 
 def repair(path: str, language: str = "ar-SA", font: str | None = None) -> dict:
     """Normalize Arabic/RTL properties in place (temp copy + QA gate, then promote)."""
-    from .engine import _qa_compare
+    from .engine import _qa_compare, _zip_hashes
     kind = _kind(path)
     if not kind:
         return {"ok": False, "tool": "rtl_repair", "error": "إصلاح RTL متاح لملفات docx وpptx فقط"}
@@ -160,7 +198,7 @@ def repair(path: str, language: str = "ar-SA", font: str | None = None) -> dict:
                     "error": "رُفض الإصلاح: فحص السلامة لم يجتَز — الملف لم يتغير",
                     "missing_parts": missing, "namespace_problems": problems,
                     "remaining_errors": _issues(after, 10)}
-        if stats.get("xml_parts_changed", 0) == 0:
+        if stats.get("xml_parts_changed", 0) == 0 and _zip_hashes(src) == _zip_hashes(tmp):
             os.remove(tmp)
             return {"ok": True, "tool": "rtl_repair", "changed": False, "file": src,
                     "message": "لا شيء يحتاج إصلاحًا", "counts": after.counts()}

@@ -11,7 +11,9 @@
 #   * every tool path is confined to the job workspace (no absolute escapes, no ..)
 #   * the workspace is a COPY of the user's source folder — originals are never edited
 #   * the reviewer's decision is a structured `verdict` tool call, not a phrase match
-import os, sys, json, time, shutil, requests
+import os, sys, json, time, shutil, requests, tempfile, uuid, re
+from pathlib import Path
+from .verification import fingerprint, verify_values, verify_repair
 
 MAX_STEPS = 40
 
@@ -50,32 +52,24 @@ SKIP_SUFFIXES = (".forge-tmp",)
 
 
 def prepare_workspace(source: str, workdir: str) -> dict:
-    """Copy the user's source folder into the workspace so agents edit copies only.
-    Files already in the workspace are kept (earlier results are not overwritten)."""
-    src, dst = os.path.realpath(source), os.path.realpath(workdir)
-    if not os.path.isdir(src):
-        return {"ok": False, "error": f"مجلد الملفات غير موجود: {source}"}
-    if os.path.normcase(src) == os.path.normcase(dst):
-        return {"ok": False, "error": "مجلد الحفظ يجب أن يختلف عن مجلد الملفات — لن نعدّل ملفاتك الأصلية"}
-    os.makedirs(dst, exist_ok=True)
-    copied, kept = [], []
-    for root, dirs, files in os.walk(src):
-        # never recurse into the workspace itself when it lives inside the source
-        dirs[:] = [d for d in dirs
-                   if os.path.normcase(os.path.realpath(os.path.join(root, d))) != os.path.normcase(dst)]
-        rel = os.path.relpath(root, src)
-        target_dir = dst if rel == "." else os.path.join(dst, rel)
-        os.makedirs(target_dir, exist_ok=True)
-        for f in files:
-            if f.startswith(SKIP_FILES) or f.endswith(SKIP_SUFFIXES):
-                continue
-            t = os.path.join(target_dir, f)
-            if os.path.exists(t):
-                kept.append(t)
-                continue
-            shutil.copy2(os.path.join(root, f), t)
-            copied.append(t)
-    return {"ok": True, "copied": copied, "kept": kept}
+    """Populate an empty private workspace with the selected documents only."""
+    src, dst = Path(source).resolve(), Path(workdir).resolve()
+    if not src.exists() or src == dst or (dst.exists() and any(dst.iterdir())):
+        return {"ok": False, "error": "اختر مصدرًا صالحًا ومجلد عمل جديدًا"}
+    dst.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for path in ([src] if src.is_file() else src.rglob("*")):
+        rel = Path(path.name) if src.is_file() else path.relative_to(src)
+        if (not path.is_file() or path.resolve() != path or dst in path.parents
+                or any(x.startswith((".", "AlKatib-", "~$")) or x == "forge-profile" for x in rel.parts)
+                or path.suffix.lower() not in {".docx", ".xlsx", ".pptx", ".pdf"}):
+            continue
+        target = dst / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+        copied.append(str(target))
+    return {"ok": bool(copied), "copied": copied, "kept": [],
+            "error": "" if copied else "لم نجد ملفات مدعومة في المجلد"}
 
 # ---------- tool registry (same verbs as forge.cli) ----------
 
@@ -91,12 +85,66 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
     def tool_search(path: str, query: str): return search(w(path), query)
     def tool_outline(path: str): return outline(w(path))
     def tool_patch(path: str, edits: list[dict], mode: str = "auto", out: str | None = None):
-        r = patch(w(path), edits, mode=mode, out=w(out) if out else None)
-        if r.get("ok"):
-            changed = r.get("output_path") or (w(out) if out else w(path))
-            if changed not in state["changed"]:
-                state["changed"].append(changed)
-        return r
+        if state.get("cell_target"):
+            sheet, cell, value = state["cell_target"]
+            if (len(edits) != 1 or edits[0].get("sheet") != sheet
+                    or edits[0].get("cell", "").upper() != cell
+                    or type(edits[0].get("value")) not in (int, float)
+                    or edits[0]["value"] != value):
+                return {"ok": False, "error": "لا يطابق التعديل الخلية والقيمة المطلوبتين"}
+        if out and w(out) != w(path):
+            return {"ok": False, "error": "عدّل النسخة مباشرة دون تحديد out"}
+        if state.get("literal_target"):
+            from .literal import replace_literal
+            return mutate(path, lambda p: replace_literal(p, *state["literal_target"], state.get("slide_target")), edits)
+        if state.get("cell_target"):
+            from .literal import replace_number
+            def numeric(p):
+                result = replace_number(p, cell, value)
+                return result if result is not None else patch(p, edits, mode=mode)
+            return mutate(path, numeric, edits)
+        return mutate(path, lambda p: patch(p, edits, mode=mode), edits)
+
+    def mutate(path, operation, edits=None):
+        from .engine import validate as check
+        target = w(path)
+        if state.get("batch") and os.path.relpath(target, workdir) not in state["batch"]:
+            raise ValueError("الملف خارج نطاق التعديل المطلوب")
+        repair = edits is None
+        if not repair and (not isinstance(edits, list) or not edits):
+            raise ValueError("لا توجد تعديلات")
+        if state.get("literal_target"):
+            if repair or len(edits) != 1 or state["changed"]:
+                raise ValueError("يُسمح باستبدال واحد فقط")
+            e = edits[0]
+            if "slide_target" in state and e.get("slide") != state["slide_target"]:
+                raise ValueError("رقم الشريحة لا يطابق الطلب")
+            if (e.get("old_string", e.get("old_text")), e.get("new_string", e.get("new_text"))) != state["literal_target"]:
+                raise ValueError("استخدم النصين بين علامتي الاقتباس حرفيًا")
+        if not os.path.isfile(target):
+            raise ValueError("الملف غير موجود")
+        with tempfile.TemporaryDirectory() as d:
+            candidate = shutil.copyfile(target, os.path.join(d, os.path.basename(target)))
+            r = operation(candidate)
+            if not r.get("ok"):
+                return r
+            qa = check(target, candidate, repair=repair)
+            if not qa["ok"]:
+                raise ValueError(qa.get("error", "تعذّر التحقق من النسخة"))
+            details = (verify_repair(target, candidate, qa["changed_parts"], r) if repair else
+                       verify_values(target, candidate, edits, qa["changed_parts"]))
+            if not qa["changed_parts"]:
+                state.setdefault("unchanged", set()).add(os.path.relpath(target, workdir))
+                return {"ok": True, "unchanged": True}
+            shutil.copyfile(candidate, target)
+            state.setdefault("versions", {})[target] = fingerprint(target)
+            state.setdefault("changes", []).extend(dict(file=path, **v) for v in details)
+            if repair:
+                state.setdefault("repairs", set()).add(target)
+            if target not in state["changed"]:
+                state["changed"].append(target)
+            return {**r, "file": target, "output_path": target}
+
     def tool_validate(original: str, edited: str):
         o, e = w(original), w(edited)
         # in-place edits make the workspace copy the edited file; compare it against
@@ -105,7 +153,8 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
             base = os.path.join(os.path.realpath(source), os.path.relpath(e, os.path.realpath(workdir)))
             if os.path.isfile(base):
                 o = base
-        return validate(o, e)
+        from .engine import validate as check
+        return check(o, e, repair=e in state.get("repairs", ()))
     def tool_manifest(files: list[str]): return manifest(workdir, [w(f) for f in files])
     def tool_bootstrap(folder: str): return bootstrap(w(folder), workdir)
     def tool_skill(name: str, part: str | None = None):
@@ -114,32 +163,34 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
     def tool_rtl_audit(path: str):
         from . import rtl
         p = w(path)
-        r = rtl.audit(p)
+        r = rtl.audit(p, limit=None)
         base = os.path.join(os.path.realpath(source), os.path.relpath(p, os.path.realpath(workdir))) if source else ""
         if r.get("ok") and base and os.path.isfile(base):
             # judge the edit, not the original: split issues into new vs already in the source file
-            before = rtl.audit(base)
+            before = rtl.audit(base, limit=None)
             if before.get("ok"):
                 key = lambda i: (i["code"], i["where"])
                 old = {key(i) for i in before["issues"]}
                 new = [i for i in r["issues"] if key(i) not in old]
                 new_err = [i for i in new if i["severity"] == "error"]
-                r.update({"new_issues": new, "preexisting_count": len(r["issues"]) - len(new),
+                r.update({"new_issues": new[:25], "preexisting_count": len(r["issues"]) - len(new),
                           "passed": not new_err,
                           "hint": ("أخطاء RTL جديدة سببها التعديل — اطلب إصلاحها" if new_err else
                                    "لا أخطاء جديدة بسبب التعديل؛ المشكلات الأخرى موجودة في الملف الأصلي — اذكرها كملاحظة ولا ترفض بسببها")})
+        if r.get("issues"):
+            r["issues"] = r["issues"][:25]
         return r
     def tool_rtl_repair(path: str, font: str | None = None):
         from . import rtl
-        r = rtl.repair(w(path), font=font)
-        if r.get("changed") and r["file"] not in state["changed"]:
-            state["changed"].append(r["file"])
-        return r
+        return mutate(path, lambda p: rtl.repair(p, font=font))
     def tool_hijri(date: str, to: str = "hijri"):
         from .hijri import convert
         return convert(date, to)
     def tool_verdict(approved: bool, notes: str = ""):
-        state["verdict"] = {"approved": bool(approved), "notes": notes or ""}
+        if type(approved) is not bool or not isinstance(notes, str):
+            state.pop("verdict", None)
+            raise ValueError("الحكم يتطلب قيمة منطقية")
+        state["verdict"] = {"approved": approved, "notes": notes or ""}
         return {"ok": True, "recorded": state["verdict"]}
 
     registry = {
@@ -152,7 +203,7 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
         {"name": "read", "description": "قراءة مستند docx/xlsx/pptx/pdf كنص نظيف", "params": {"paths": {"type": "array", "items": {"type": "string"}}}, "required": ["paths"]},
         {"name": "search", "description": "بحث داخل مستند واحد مع عناوين الإصابة", "params": {"path": {"type": "string"}, "query": {"type": "string"}}, "required": ["path", "query"]},
         {"name": "outline", "description": "مخطط عنونة المستند (عناوين/جداول/شرائح) قبل أي تعديل", "params": {"path": {"type": "string"}}, "required": ["path"]},
-        {"name": "patch", "description": "تعديل جراحي محفوظ (قائمة تعديلات). استبدال نص في Word/PowerPoint: {\"old_string\": \"النص الحالي حرفيًا\", \"new_string\": \"النص الجديد\"}. خلية Excel: {\"sheet\": \"اسم الورقة\", \"cell\": \"B2\", \"value\": 9.1}. انسخ old_string حرفيًا من read أو outline.", "params": {"path": {"type": "string"}, "edits": {"type": "array", "items": {"type": "object"}}, "mode": {"type": "string", "enum": ["auto", "address", "text"]}, "out": {"type": "string"}}, "required": ["path", "edits"]},
+        {"name": "patch", "description": "تعديل جراحي محفوظ (قائمة تعديلات). استبدال نص في Word: {\"old_string\": \"النص الحالي حرفيًا\", \"new_string\": \"النص الجديد\"}. في PowerPoint استخدم slide وshape_id وpara وnew_text بالعنونة، يبدأ ترقيم الشرائح والفقرات من صفر. خلية Excel: {\"sheet\": \"اسم الورقة\", \"cell\": \"B2\", \"value\": 9.1}. انسخ old_string حرفيًا من read أو outline.", "params": {"path": {"type": "string"}, "edits": {"type": "array", "items": {"type": "object"}}, "mode": {"type": "string", "enum": ["auto", "address", "text"]}, "out": {"type": "string"}}, "required": ["path", "edits"]},
         {"name": "validate", "description": "فحص ما بعد التعديل: سلامة الملف، حفظ الأجزاء، الحفاظ على RTL", "params": {"original": {"type": "string"}, "edited": {"type": "string"}}, "required": ["original", "edited"]},
         {"name": "manifest", "description": "بيان المخرجات النهائية مع مسار المجلد للمستخدم", "params": {"files": {"type": "array", "items": {"type": "string"}}}, "required": ["files"]},
         {"name": "bootstrap", "description": "استخراج النمط والمصطلحات والقوالب من مجلد ملفات موجود", "params": {"folder": {"type": "string"}}, "required": ["folder"]},
@@ -169,9 +220,11 @@ def get_tools(workdir: str, state: dict | None = None, source: str | None = None
 # ---------- roles (Arabic-first system prompts) ----------
 
 ROLES = {
+    "answer": {"name": "المساعد", "tools": ["read", "outline", "search", "hijri"],
+               "system": "أنت مساعد للقراءة فقط. استند إلى الملفات واقتبس موضع الدليل. المسودة النصية ليست ملفاً."},
     "planner": {
         "name": "المخطط",
-        "system": "أنت المخطط في مصنع المستندات «الكاتب». مهمتك قراءة طلب المستخدم وفحص الملفات المذكورة في قائمة «الملفات في مجلد العمل» بأدوات القراءة (read وoutline) ثم إنتاج خطة تنفيذ موجزة بالعربية: الملفات المستهدفة، القوالب والنمط المطلوب، وخطوات الكاتب. استخدم مسارات نسبية داخل مجلد العمل فقط. لا تعدّل ملفات. أنهِ مهمتك بكلمة «الخطة جاهزة».",
+        "system": "أنت المخطط في مصنع المستندات «الكاتب». مهمتك قراءة طلب المستخدم وفحص الملفات المذكورة في قائمة «الملفات في مجلد العمل» بأدوات القراءة (read وoutline) ثم إنتاج خطة تنفيذ موجزة بالعربية: الملفات المستهدفة، القوالب والنمط المطلوب، وخطوات الكاتب. استخدم مسارات نسبية داخل مجلد العمل فقط. لا تعدّل ملفات. اكتب جملة واحدة بحد أقصى ٤٠ كلمة دون جداول أو تعليمات يدوية أو Markdown. أنهِ مهمتك بكلمة «الخطة جاهزة».",
         "tools": ["read", "search", "outline", "bootstrap", "skill", "hijri"],
     },
     "writer": {
@@ -215,6 +268,10 @@ class OpenAICompatClient:
         self.key = api_key
         self.model = model
         self.timeout = timeout
+        self.started = time.monotonic()
+        self.calls = self.tokens = 0
+        self.limit = 60000
+        self.estimated = False
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None) -> dict:
         from .providers import headers as provider_headers
@@ -224,14 +281,18 @@ class OpenAICompatClient:
         headers = provider_headers(self.base, self.key)
         last_err = None
         for attempt in range(6):
+            remaining = 300 - (time.monotonic() - self.started)
+            if self.calls >= 24 or self.tokens >= self.limit or remaining <= 0:
+                raise RuntimeError("بلغت المهمة حد الوقت أو الاستخدام")
+            self.calls += 1
             try:
                 r = requests.post(f"{self.base}/chat/completions", headers=headers,
-                                  json=payload, timeout=self.timeout)
+                                  json=payload, timeout=min(self.timeout, remaining))
                 if r.status_code == 429 and attempt < 5:
                     # free tiers limit tokens per minute: wait for the window instead of failing
                     wait = _retry_after(r) or 15 * (attempt + 1)
                     emit({"type": "rate_wait", "seconds": round(min(wait, 65))})
-                    time.sleep(min(wait, 65))
+                    time.sleep(min(wait, 65, remaining))
                     continue
                 if r.status_code == 400 and "attempted to call tool" in r.text:
                     import re
@@ -241,7 +302,13 @@ class OpenAICompatClient:
                     time.sleep(2 ** attempt * 2)
                     continue
                 r.raise_for_status()
-                return r.json()["choices"][0]["message"]
+                body = r.json()
+                used = (body.get("usage") or {}).get("total_tokens")
+                if not used:
+                    self.estimated = True
+                    used = (len(json.dumps(payload, ensure_ascii=False)) + len(r.text)) // 3 + 1
+                self.tokens += int(used)
+                return body["choices"][0]["message"]
             except (requests.Timeout, requests.ConnectionError) as e:
                 last_err = e
                 if attempt >= 2:
@@ -343,13 +410,33 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
              max_steps: int = MAX_STEPS, state: dict | None = None, source: str | None = None,
              disabled_skills: list[str] | None = None) -> dict:
     role = ROLES[role_key]
+    if role_key == "answer":
+        role = {**role, "system": role["system"] + " أجب عن السؤال مباشرة. اطلب توضيحاً عند الغموض."}
     state = state if state is not None else {}
     state.pop("verdict", None)
     specs, registry = get_tools(workdir, state, source, disabled_skills=disabled_skills)
     allowed = [s for s in specs if s["function"]["name"] in role["tools"]]
     from . import skills
-    block, loaded = skills.prompt_block(role_key, user_task, workdir, role["tools"], disabled=disabled_skills)
+    block, loaded = skills.prompt_block(role_key, state.get("request", user_task), workdir, role["tools"], disabled=disabled_skills)
     messages = [{"role": "system", "content": role["system"] + now_context() + block}]
+    batch = state.get("batch")
+    if batch and role_key in ("writer", "reviewer"):
+        from .batch import instructions
+        name = ("rtl_repair" if state.get("direction_only") else "patch") if role_key == "writer" else "verdict"
+        role = {**role, "tools": [name]}
+        allowed = [t for t in allowed if t["function"]["name"] == name]
+        messages[0]["content"] = instructions(role_key, batch, state.get("changes", []))
+        if "slide_target" in state:
+            index = state["slide_target"]
+            messages[0]["content"] += (
+                f"\nالشريحة {index+1} في طلب المستخدم تقابل slide={index} في الأداة لأن الفهرسة تبدأ من الصفر. "
+                "استخدم slide وshape_id وpara كما في البيانات مع old_text وnew_text داخل edits.")
+        if state.get("direction_only") and role_key == "writer":
+            messages[0]["content"] = "أنت الكاتب. استخدم rtl_repair لكل ملف مذكور في الطلب مرة واحدة فقط. لا تغيّر المحتوى."
+        loaded = []
+    if state.get("draft_only"):
+        allowed = []
+        role = {**role, "tools": []}
     if history:
         messages += history
     files = workspace_listing(workdir)
@@ -359,7 +446,7 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
     if not empty_ws:
         user_msg += "\n\nالملفات في مجلد العمل (استعمل هذه الأسماء بالضبط عند القراءة/التعديل):\n" + files_note
     else:
-        user_msg += "\n\nمجلد العمل فارغ. أنشئ الملفات المطلوبة مباشرة في مجلد العمل."
+        user_msg += "\n\nلا توجد ملفات. لا تدّع إنشاء ملف."
     messages.append({"role": "user", "content": user_msg})
     transcript, final, errors_in_row, nudged = [], None, 0, False
     emit({"type": "role_start", "role": role_key, "name": role["name"]})
@@ -385,7 +472,9 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
                 name = tc["function"]["name"]
                 try:
                     args = json.loads(tc["function"].get("arguments") or "{}")
-                except json.JSONDecodeError:
+                    if not isinstance(args, dict):
+                        args = {}
+                except (TypeError, json.JSONDecodeError):
                     args = {}
                 emit({"type": "tool", "role": role_key, "tool": name,
                       "target": args.get("path") or args.get("edited") or args.get("folder")
@@ -397,24 +486,43 @@ def run_role(client, role_key: str, user_task: str, workdir: str, history: list[
                         result = _call_tool(registry[name], args)
                 except Exception as e:
                     result = {"ok": False, "error": f"فشل تنفيذ الأداة {name}: {e}"}
+                if name in ("patch", "rtl_repair") and role_key == "writer":
+                    pending = state.setdefault("failed_edits", set())
+                    operation = (name, str(args.get("path", args.get("file", ""))))
+                    if result.get("ok"):
+                        pending.discard(operation)
+                    else:
+                        pending.add(operation)
+                if isinstance(result, dict) and result.get("ok") is True and name in ("read", "outline", "search"):
+                    state["read"] = True
                 if isinstance(result, dict) and result.get("ok") is False:
                     errors_in_row += 1
                     emit({"type": "tool_error", "role": role_key, "tool": name,
                           "error": str(result.get("error", ""))[:200]})
                 else:
                     errors_in_row = 0
+                if batch and name == "patch" and result.get("ok"):
+                    result = {"ok": True, "file": args.get("path"), "verified": True}
                 result = json.dumps(result, ensure_ascii=False)[:2400]
                 if len(result) >= 2400:
                     result += "…(مقتطع — استخدم search أو outline)"
                 transcript.append({"tool": name, "args": args, "result_head": result[:200]})
                 messages.append({"role": "tool", "tool_call_id": tc["id"], "content": result})
+            if batch and role_key == "reviewer" and state.get("verdict"):
+                final = state["verdict"]["notes"]
+                break
+            if batch and role_key == "writer" and not state.get("failed_edits"):
+                updated = {Path(p).name for p in state["changed"]}
+                if updated | state.get("unchanged", set()) == set(batch):
+                    final = "تم فحص القيم المحفوظة."
+                    break
             if errors_in_row >= 4 and not nudged:
                 nudged = True
                 messages.append({"role": "user", "content":
                     "توقف عن تخمين المسارات. الملفات الموجودة فعلًا هي:\n" + workspace_listing(workdir) +
                     "\nاستخدم أحد هذه المسارات كما هو، أو أنهِ دورك برسالة توضح المشكلة."})
             if errors_in_row >= 10:
-                final = "توقفت: تكررت أخطاء الأدوات دون تقدم."
+                final = None
                 emit({"type": "tool_error", "role": role_key, "tool": "-", "error": final})
                 break
         else:
@@ -492,59 +600,278 @@ def _conversational_reply(client, user_task: str, disabled_skills: list[str] | N
 
 
 def run_pipeline(client, user_task: str, workdir: str, source: str | None = None,
-                 disabled_skills: list[str] | None = None) -> dict:
-    """المخطط → الكاتب → المراجع (حتى دورتي تصحيح فعليًّا)، ثم بيان المخرجات.
-    With `source`, the source folder is first copied into `workdir` and agents only
-    ever touch the copies."""
+                 disabled_skills: list[str] | None = None, kind="auto", context="", profile=None):
     from .engine import manifest
-    folder = os.path.abspath(workdir)
-    try:
-        if _is_conversational(user_task, workdir, source):
-            return _conversational_reply(client, user_task, disabled_skills=disabled_skills)
-        if source:
-            prep = prepare_workspace(source, workdir)
+    start = time.monotonic()
+    root = Path(workdir).resolve()
+    def fail(reason):
+        return {"ok": False, "outcome": "failed", "error": reason, "manifest": {"files": []},
+                "arabic_summary": {"message": reason, "folder": ""}}
+
+    def execute(temp):
+        if kind == "auto" and _is_conversational(user_task, workdir, source):
+            return _conversational_reply(client, user_task, disabled_skills)
+        local = None
+        if kind == "local":
+            from . import local as offline
+            local = offline.interpret(user_task)
+            if local["action"] == "samples":
+                return offline.make_samples(root)
+            if local["action"] in {"number", "replace"} and (not source or not Path(source).is_file()):
+                return fail("اختر ملفًا واحدًا للتعديل المحلي.")
+        if kind not in ("auto", "edit", "answer", "draft", "local"):
+            return fail("نوع المهمة غير مدعوم")
+        if kind == "draft":
+            source_path = None
+        else:
+            source_path = Path(source).resolve() if source else None
+        if source_path == root:
+            return fail("اختر مجلد حفظ مختلفًا عن المصدر")
+        if kind != "draft" and not source_path:
+            return fail("اختر ملفًا أو مجلدًا أولاً")
+        base, folder = temp / "original", temp / "work"
+        if source_path:
+            prep = prepare_workspace(str(source_path), str(base))
             if not prep["ok"]:
-                return {"ok": False, "error": prep["error"],
-                        "arabic_summary": {"message": prep["error"], "folder": folder}}
-            emit({"type": "workspace", "copied": len(prep["copied"]), "kept": len(prep["kept"])})
-        state: dict = {"changed": []}
-        plan = run_role(client, "planner", user_task, workdir, state=state, source=source, disabled_skills=disabled_skills)
-        draft_task = f"طلب المستخدم: {user_task}\n\nخطة المخطط:\n{(plan['final'] or '(لا خطة)')[:1800]}"
-        draft = run_role(client, "writer", draft_task, workdir, state=state, source=source, disabled_skills=disabled_skills)
-        review, approved = None, None
-        for round_no in range(3):  # 1 review + up to 2 correction rounds
-            changed_note = ("\nالملفات المعدّلة: " + "، ".join(os.path.relpath(p, folder) for p in state["changed"])) if state["changed"] else ""
-            review_task = (f"طلب المستخدم: {user_task}{changed_note}\n\nملخص الكاتب (الجولة {round_no + 1}):\n"
-                           f"{(draft['final'] or '')[:1800]}")
-            review = run_role(client, "reviewer", review_task, workdir,
-                              state=state, source=source, disabled_skills=disabled_skills)
-            v = review["verdict"]
-            approved = v["approved"] if v else text_verdict(review["final"])
-            notes = (v or {}).get("notes") or review["final"] or ""
-            emit({"type": "verdict", "approved": approved, "round": round_no + 1})
-            if approved is False and round_no < 2:
-                fix_task = (f"طلب المستخدم: {user_task}\n\nالمراجع طلب تصحيحًا (الجولة {round_no + 1}):\n{notes[:1400]}\n\n"
-                            f"نفّذ التصحيحات على نفس الملفات ثم تحقق بـ validate.")
-                draft = run_role(client, "writer", fix_task, workdir,
-                                 state=state, source=source, disabled_skills=disabled_skills)
+                return fail(prep["error"])
+            shutil.copytree(base, folder)
+            emit({"type": "workspace", "copied": len(prep["copied"]), "kept": 0})
+        else:
+            folder.mkdir()
+        if local and local["action"] in {"search", "audit"}:
+            return offline.read_only(local, folder)
+        task = user_task
+        if context:
+            task += "\nسياق سابق للمساعدة فقط، لا تكرر التعديلات السابقة:\n" + context[-1800:]
+        if profile:
+            if not (Path(profile) / "style.json").is_file():
+                return fail("اختر مجلد forge-profile الذي يحتوي على style.json أو أزل النمط")
+            for name in ("style.json", "glossary.json"):
+                path = Path(profile) / name
+                if path.is_file():
+                    task += "\n" + name + " " + path.read_text(encoding="utf8")[:900]
+        state = {"changed": [], "request": user_task, "draft_only": kind == "draft"}
+        def role(name, prompt):
+            return run_role(client, name, prompt, str(folder), state=state, source=str(base),
+                            disabled_skills=disabled_skills)
+        if kind in ("answer", "draft"):
+            if kind == "draft":
+                task = "اكتب رداً نصياً فقط ولا تستخدم أدوات الملفات.\n" + task
+            answer = role("answer", task)
+            reply = (answer["final"] or "").strip()
+            if not reply or (kind == "answer" and not state.get("read")):
+                return fail("تعذّر استخراج إجابة موثّقة. حدّد الملف والسؤال.")
+            return {"ok": True, "outcome": kind, "reply": reply, "conversational": True,
+                    "manifest": {"files": []}, "arabic_summary": {"message": reply, "folder": ""}}
+        from .formatting import COMMAND, format_copy
+        if kind == "edit" and COMMAND.fullmatch(user_task.strip()):
+            if profile:
+                return fail("أزل النمط المخصص لاستخدام التنسيق المدمج.")
+            emit({"type": "plan", "message": "تنسيق الملفات والتحقق من بقاء المحتوى كما هو."})
+            names = []
+            state.update(versions={}, changes=[], repairs=set())
+            for path in sorted(folder.rglob("*")):
+                if not path.is_file() or not format_copy(path):
+                    continue
+                name = str(path.relative_to(folder))
+                names.append(name)
+                state["changed"].append(str(path))
+                state["versions"][str(path)] = fingerprint(str(path))
+                state["repairs"].add(str(path))
+                state["changes"].append(dict(file=name, location="التنسيق", before="النمط السابق",
+                                             after="تنسيق عربي موحّد مع الحفاظ على المحتوى"))
+            if not names:
+                return {"ok": True, "outcome": "unchanged", "manifest": {"files": []},
+                        "arabic_summary": {"message": "التنسيق مطابق بالفعل. لم تُنشأ نسخة.", "folder": ""}}
+            return publish(folder, base, state, names, {"agents": ["التنسيق المحلي"]})
+        from .cell_intent import check_input, parse_cell_edit
+        workbooks = [p for p in base.rglob("*") if p.is_file() and p.suffix.lower() == ".xlsx"]
+        try:
+            if local:
+                direct = local.get("target")
+                if direct and not workbooks:
+                    return fail("اختر ملف Excel لتعديل الخلية.")
             else:
+                direct = parse_cell_edit(user_task) if workbooks else None
+        except ValueError as exc:
+            return fail(str(exc))
+        if direct and not source_path.is_file():
+            return fail("اختر ملف Excel واحدًا لتعديل خلية محددة.")
+        batch = None
+        if kind == "edit" and not profile and not disabled_skills and re.match(r"^(?:أصلح|اصلح|اضبط|صحح) (?:اتجاه النص|اتجاه العربية|RTL) فقط", user_task.strip(), re.I):
+            selected = [p for p in folder.iterdir() if p.suffix.lower() in (".docx", ".pptx")
+                        and p.name.casefold() in user_task.casefold()]
+            if selected:
+                state["direction_only"] = True
+                batch = state["batch"] = {p.name: [] for p in selected}
+                task = user_task
+        elif kind == "edit" and not direct and not profile and not context and not disabled_skills:
+            from .batch import describe_batch
+            batch = describe_batch(folder, user_task)
+            # A unique, explicitly quoted replacement only needs one source paragraph.
+            if source_path.is_file() and source_path.suffix.lower() == ".docx":
+                literal = re.fullmatch(
+                    r"(?:في ملف " + re.escape(source_path.name) + r" )?استبدل (?:العنوان |النص )?"
+                    r"«([^«»\n]{1,300})» ب(?:عبارة )?«([^«»\n]{1,300})»(?: فقط)?(?: مع الحفاظ على التنسيق)?[.]?",
+                    user_task.strip())
+                if literal:
+                    from .verification import paragraphs
+                    original, replacement = literal.groups()
+                    rows = paragraphs(base / source_path.name, ["word/document.xml"]).values()
+                    matches = [row for row in rows if original in row]
+                    if len(matches) != 1 or matches[0].count(original) != 1:
+                        return fail("حدّد نصاً موجوداً في موضع واحد فقط.")
+                    if len(matches[0]) <= 800:
+                        batch = {source_path.name: matches}
+                        state["literal_target"] = (original, replacement)
+            if source_path.is_file() and source_path.suffix.lower() == ".pptx":
+                literal = re.fullmatch(r"في الشريحة (\d{1,4}) استبدل «([^«»\n]{1,300})» ب(?:عبارة )?«([^«»\n]{1,300})»(?: فقط)?[.]?", user_task.strip())
+                if literal:
+                    from pptx import Presentation
+                    number, old, new = literal.groups()
+                    slides = Presentation(base / source_path.name).slides
+                    if not 1 <= int(number) <= len(slides):
+                        return fail("رقم الشريحة غير موجود")
+                    index = int(number)-1
+                    matches = [dict(slide=index, shape_id=s.shape_id, para=i, text=p.text)
+                               for s in slides[index].shapes if s.has_text_frame
+                               for i, p in enumerate(s.text_frame.paragraphs) if old in p.text]
+                    if len(matches) != 1 or matches[0]["text"].count(old) != 1:
+                        return fail("حدّد نصاً موجوداً في موضع واحد فقط.")
+                    batch = {source_path.name: matches}
+                    state.update(literal_target=(old, new), slide_target=index)
+            if batch:
+                state["batch"] = batch
+        if direct:
+            from openpyxl import load_workbook
+            book = load_workbook(base / source_path.name, read_only=True)
+            try:
+                if len(book.sheetnames) != 1:
+                    return fail("يحتوي الملف على عدة أوراق. اذكر اسم الورقة المطلوب تعديلها.")
+                cell = book.active[direct.address]
+                try:
+                    check_input(cell, direct)
+                except ValueError as exc:
+                    return fail(str(exc))
+                state["cell_target"] = (book.active.title, direct.address, direct.value)
+                batch = state["batch"] = {source_path.name: [{book.active.title: {
+                    direct.address: str(cell.value)}}]}
+                if cell.value == direct.value:
+                    return {"ok": True, "outcome": "unchanged", "manifest": {"files": []},
+                            "arabic_summary": {"message": "القيمة مطابقة بالفعل. لم تُنشأ نسخة.", "folder": ""}}
+            finally:
+                book.close()
+        if local:
+            name = source_path.name
+            if direct:
+                edits = [dict(sheet=state["cell_target"][0], cell=direct.address, value=direct.value)]
+            else:
+                if source_path.suffix.lower() != ".docx":
+                    return fail("اختر مستند Word للاستبدال الحرفي.")
+                old, new = offline.field(local, "old"), offline.field(local, "new")
+                state["literal_target"] = (old, new)
+                edits = [dict(old_string=old, new_string=new)]
+            _, tools = get_tools(str(folder), state, str(base))
+            result = tools["patch"](name, edits)
+            if not result["ok"]:
+                return fail(result.get("error", "تعذّر تنفيذ التعديل المحلي."))
+            if result.get("unchanged"):
+                return {"ok": True, "outcome": "unchanged", "manifest": {"files": []},
+                        "arabic_summary": {"message": "لم يتغيّر المحتوى. لم ننشئ نسخة.", "folder": ""}}
+            return publish(folder, base, state, [name], {"agents": ["التحرير المحلي"]})
+        if direct and direct.percent:
+            task += f"\nالقيمة المطلوب تخزينها في Excel بعد تحويل النسبة هي {direct.value}."
+        plan = ({"finished": True, "role": "تحرير مباشر", "final": "حدّد الورقة والخلية وتحقق من القيمة قبل تعديلها. عند تعدد الأوراق اطلب توضيحاً."}
+                if direct else {"finished": True, "role": "فحص الملفات", "final":
+                                "سأراجع المواضع المطلوبة وأتحقق من القيم بعد التعديل في " + "، ".join(batch)}
+                if batch else role("planner", task))
+        if not plan["finished"]:
+            return fail("لم تكتمل الخطة")
+        first_line = next((l for l in plan["final"].splitlines() if l.strip() and "|" not in l), "")
+        preview = re.sub(r"[*#`]|<[^>]+>", "", first_line).strip()
+        if len(preview) > 220:
+            preview = preview[:215].rsplit(" ", 1)[0] + "…"
+        emit({"type": "plan", "message": preview or "فحص المستندات وتطبيق التعديلات ثم مراجعتها."})
+        draft = role("writer", f"{task}\nخطة العمل: {plan['final'][:1800]}")
+        for round_no in range(3):
+            if not draft["finished"]:
+                return fail("توقفت الكتابة قبل اكتمالها")
+            names = [os.path.relpath(p, folder) for p in state["changed"]]
+            review = role("reviewer", f"{task}\nالملفات المعدّلة: {names}\nملخص الكاتب: {draft['final'][:1800]}")
+            verdict = review["verdict"]
+            approved = verdict["approved"] if verdict else (False if text_verdict(review["final"]) is False else None)
+            notes = (verdict or {}).get("notes") or review["final"] or ""
+            emit({"type": "verdict", "approved": approved, "round": round_no + 1})
+            if approved is not False or round_no == 2:
                 break
-        ok = all(x["finished"] for x in (plan, draft, review)) and approved is True
-        summary = ({"message": "أنجز فريق الكاتبين المهمة. مخرجاتك في المجلد التالي:",
-                    "folder": folder} if ok else
-                   {"message": "توقفت المهمة قبل اكتمالها أو رُفضت من المراجع — راجع سجل الجلسة.",
-                    "folder": folder})
-        verdict = review["verdict"] or {}
-        return {
-            "ok": ok,
-            "agents": [plan["role"], draft["role"], review["role"]],
-            "plan": plan["final"], "draft": draft["final"],
-            "review": verdict.get("notes") or review["final"],
-            "approved": approved,
-            "review_transcript": review["transcript"],
-            "manifest": manifest(folder, state["changed"]),
-            "arabic_summary": summary,
-        }
-    except RuntimeError as e:
-        return {"ok": False, "error": str(e),
-                "arabic_summary": {"message": f"توقفت المهمة: {e}", "folder": folder}}
+            draft = role("writer", f"{task}\nصحّح الملفات وفق ملاحظات المراجع: {notes[:1400]}")
+        info = dict(agents=[plan["role"], draft["role"], review["role"]], plan=plan["final"],
+                    draft=draft["final"], review=notes, approved=approved,
+                    review_transcript=review["transcript"], rounds=round_no+1)
+        if approved is not True or not review["finished"]:
+            return {**info, **fail("لم يعتمد المراجع النتيجة. راجع الملاحظات وأعد المحاولة.")}
+        if state.get("failed_edits"):
+            return {**info, **fail("لم تنجح كل التعديلات. حدّد الموضع أو النص بدقة.")}
+        if batch and (set(names) | state.get("unchanged", set())) != set(batch):
+            return {**info, **fail("لم يكتمل تعديل جميع الملفات المحددة. لم تُحفظ نسخ جزئية.")}
+        if not names:
+            if state.get("unchanged"):
+                return {**info, "ok": True, "outcome": "unchanged", "manifest": {"files": []},
+                        "arabic_summary": {"message": "القيمة مطابقة بالفعل. لم تُنشأ نسخة.", "folder": ""}}
+            return {**info, **fail("لم يُنفّذ تعديل. حدّد الملف والموضع والقيمة المطلوبة.")}
+        return publish(folder, base, state, names, info)
+
+    def publish(folder, base, state, names, info):
+        emit({"type": "checking"})
+        _, tools = get_tools(str(folder), state, str(base))
+        rtl_warnings = []
+        for path in state["changed"]:
+            if fingerprint(path) != state["versions"][path]:
+                return fail("تغيّرت النسخة بعد التحقق")
+            qa = tools["validate"](path, path)
+            if not qa["ok"] or not qa.get("changed_parts") or not qa.get("opens_cleanly"):
+                return fail(qa.get("error") or "لم يجتز الملف الفحص النهائي")
+            if state.get("cell_target"):
+                sheet, address, expected = state["cell_target"]
+                verify_values(base / Path(path).name, path,
+                              [dict(sheet=sheet, cell=address, value=expected)], qa["changed_parts"])
+            if path.lower().endswith((".docx", ".pptx")):
+                audit = tools["rtl_audit"](path)
+                if not audit.get("ok") or not audit.get("passed"):
+                    return fail("تعذّر التحقق من اتجاه النص")
+                if audit.get("counts", {}).get("error"):
+                    rtl_warnings.append(Path(path).name)
+        root.mkdir(parents=True, exist_ok=True)
+        destination = root / ("AlKatib-" + uuid.uuid4().hex[:12])
+        with tempfile.TemporaryDirectory(dir=root, prefix=".forge-") as staging:
+            bundle = Path(staging) / "files"
+            for name in names:
+                target = bundle / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(folder / name, target)
+                if fingerprint(target) != state["versions"][str(folder / name)]:
+                    return fail("تعذّر التحقق من النسخة المحفوظة")
+            report = manifest(str(bundle), [str(bundle / n) for n in names])
+            if not report["ok"] or len(report["files"]) != len(names):
+                return fail("ملفات التسليم غير مكتملة")
+            selected = Path(source).resolve()
+            for name in names:
+                current = selected / name if selected.is_dir() else selected
+                if not current.is_file() or fingerprint(current) != fingerprint(base / name):
+                    return fail("تغيّر الملف الأصلي أثناء العمل. راجع النسخة الحالية وأعد المحاولة.")
+            bundle.rename(destination)
+        message = "تم التعديل والتحقق من النسخة المحفوظة."
+        if rtl_warnings:
+            message += "\nتنبيه: بقيت مشكلات اتجاه من الأصل. لإصلاحها اكتب «أصلح اتجاه النص فقط في " + " و".join(rtl_warnings) + "»."
+        return {**info, "ok": True, "outcome": "edited", "changes": state["changes"],
+                "manifest": manifest(str(destination), [str(destination / n) for n in names]),
+                "arabic_summary": {"message": message, "folder": str(destination)}}
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="alkatib-") as d:
+            result = execute(Path(d))
+    except Exception as e:
+        result = fail(str(e))
+    result["metrics"] = dict(seconds=round(time.monotonic()-start, 2), calls=0 if kind == "local" else getattr(client,"calls",None),
+                             tokens=getattr(client,"tokens",None), estimated=getattr(client, "estimated", False), corrections=max(0,result.get("rounds",1)-1))
+    return result

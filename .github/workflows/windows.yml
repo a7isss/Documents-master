@@ -1,0 +1,35 @@
+name: Windows acceptance
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -c app/docforge/scripts/constraints.txt ./core
+      - run: python -X utf8 work/check.py
+      - run: python app/docforge/scripts/bundle_python.py
+      - name: Exercise packaged engine
+        run: |
+          $env:FORGE_TEST_PYTHON = (Resolve-Path app/docforge/src-tauri/resources/python/python.exe).Path
+          python -X utf8 work/check.py
+      - run: npm ci
+        working-directory: app/docforge
+      - run: npm run build
+        working-directory: app/docforge
+      - run: npm run test:ui
+        working-directory: app/docforge
+      - run: cargo test --release --locked --lib
+        working-directory: app/docforge/src-tauri
+      - run: npm run tauri build -- --ci
+        working-directory: app/docforge

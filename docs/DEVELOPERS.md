@@ -26,14 +26,23 @@ constraints file deliberately when upgrading dependencies.
 
 ## Run the gates
 
+Use Python 3.12 with the pinned runtime dependencies. From the repository root run the following in PowerShell.
+
 ```powershell
-work\venv\Scripts\python.exe -I work\phase1_gate.py
-work\venv\Scripts\python.exe -I work\phase_agents_gate.py
-work\venv\Scripts\python.exe -I work\phase_forms_gate.py
-work\venv\Scripts\python.exe -I work\phase_stamp_gate.py
-work\venv\Scripts\python.exe work\phase_skills_gate.py
-work\venv\Scripts\python.exe work\phase_providers_gate.py
+python -X utf8 work/check.py
+Set-Location app/docforge
+npm ci
+npm run build
+npm run test:ui
+Set-Location src-tauri
+cargo test --release --locked --lib
 ```
+
+The Python runner generates synthetic Office files in a temporary directory. The delivery test starts a loopback HTTP provider. To exercise the packaged runtime, set `FORGE_TEST_PYTHON` to the absolute path of the bundled python.exe before running the suite. Edge tests use mock Tauri commands and save screenshots to dist. Native tests exercise DPAPI migration and actual process termination. The ignored sleeping fixture only runs as a child of the cancellation test.
+
+The desktop bridge owns cancellation and publishes results by renaming the verified staging directory. Direct CLI jobs use distinct result directories. Read `arabic_summary.folder` and `manifest.files` from the result. Existing clients must not assume the save root contains the edited files. `byte_preserved` compares all package member contents. `parts_preserved` checks membership.
+
+For public releases, run `scripts/signed-release.ps1 -PublisherThumbprint <thumbprint> -TimestampUrl <URL>` on the publisher machine with the certificate installed. The script runs the tests and verifies the installer and executable signatures. Use PowerShell 7. For a local preview, run `python scripts/make_portable.py --out <directory>` after the Tauri build and `python ../../work/verify_preview.py <zip-path>` from app/docforge. Do not publish the development ZIP. Test install, upgrade, uninstall, PDF consent and opening results on a clean Windows profile. Test actual provider behavior only with synthetic documents and an authorized test account. Measure completion, calls, latency, provider charges, wrong-file edits and false completions separately. Repeat the edit and continuation task with five new users and record any assistance needed.
 
 ## Adding or tuning a skill
 

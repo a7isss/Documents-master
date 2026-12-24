@@ -2,7 +2,12 @@
 # provider-specific headers — against a local fake OpenAI-compatible server (offline).
 import sys, re, json, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-sys.path.insert(0, 'D:/DocForge/core')
+from pathlib import Path
+from tempfile import TemporaryDirectory
+ROOT = Path(__file__).resolve().parents[1].as_posix()
+TEMP = TemporaryDirectory()
+SCRATCH = Path(TEMP.name).as_posix()
+sys.path.insert(0, ROOT + '/core')
 from forge import providers as P
 from forge.agents import OpenAICompatClient
 
@@ -44,7 +49,7 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{srv.server_address[1]}/v1"
 
 # --- catalog preferences (parsed from the TS catalog) rank real-looking model lists ---
-ts = open('D:/DocForge/app/docforge/src/providers.ts', encoding='utf-8').read()
+ts = open(ROOT + '/app/docforge/src/providers.ts', encoding='utf-8').read()
 prefs = {}
 for m in re.finditer(r'id: "(\w+)".*?prefer: \[(.*?)\],', ts, re.S):
     prefs[m.group(1)] = [json.loads(x) for x in re.findall(r'"(?:[^"\\]|\\.)*"', m.group(2))]
@@ -52,7 +57,7 @@ order = list(prefs)
 check("catalog has 12 providers incl. 6 free to start", len(prefs) == 12 and len(re.findall(r'tier: "free",', ts)) == 6)
 check("order: Groq default, DeepSeek 2nd, Qwen 3rd, local/custom last",
       order[:3] == ["groq", "deepseek", "qwen"] and order[-2:] == ["ollama", "custom"])
-check("default settings provider is Groq", '{ id: "groq"' in open('D:/DocForge/app/docforge/src/settings.ts', encoding='utf-8').read())
+check("default settings provider is Groq", '{ id: "groq"' in open(ROOT + '/app/docforge/src/settings.ts', encoding='utf-8').read())
 for pid in ("groq", "deepseek", "qwen", "gemini", "openrouter", "cerebras", "mistral", "openai", "anthropic"):
     check(f"{pid}: key page link present", re.search(rf'id: "{pid}".*?keyUrl: "https://', ts, re.S) is not None)
 ids = lambda *xs: [{"id": x} for x in xs]
@@ -118,6 +123,26 @@ except RuntimeError as e:
     err = str(e)
 check("client error is the Arabic explanation", "المفتاح غير صحيح" in err)
 
+from unittest.mock import patch
+import requests
+client = OpenAICompatClient(BASE, "synthetic", "model")
+with patch("forge.agents.requests.post", side_effect=requests.Timeout("simulated")), patch("forge.agents.time.sleep"):
+    try:
+        client.chat([])
+        retry_ok = False
+    except RuntimeError:
+        retry_ok = client.calls == 3
+check("timeout stops after bounded retries", retry_ok)
+for key, value in (("calls", 24), ("tokens", 60000), ("started", client.started-301)):
+    c = OpenAICompatClient(BASE, "synthetic", "model")
+    setattr(c, key, value)
+    with patch("forge.agents.requests.post") as send:
+        try:
+            c.chat([])
+            blocked = False
+        except RuntimeError:
+            blocked = not send.called
+    check(f"job budget {key} blocks next call", blocked)
 srv.shutdown()
 for n, ok_ in checks: print(("PASS" if ok_ else "FAIL"), "-", n)
 fails = [n for n, ok_ in checks if not ok_]

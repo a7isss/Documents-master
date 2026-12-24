@@ -1,6 +1,6 @@
 [project]
 name = "forge"
-version = "0.2.0"
+version = "0.3.0"
 description = "DocForge core engine - unified document tool facade over vendored engines"
 requires-python = ">=3.10"
 dependencies = [
@@ -17,4 +17,4 @@ dependencies = [
 forge = "forge.cli:main"
 
 [tool.setuptools.package-data]
-forge = ["_vendor/readoc/*", "_vendor/fonts/*", "py.typed", "skills/registry.json", "skills/*/*.md", "skills/*/LICENSE", "skills/*/NOTICE", "skills/*/references/*.md", "skills/*/scripts/*.py"]
+forge = ["_vendor/readoc/*", "_vendor/fonts/*", "py.typed", "skills/registry.json", "skills/*/*.md", "skills/*/*.json", "skills/*/LICENSE", "skills/*/NOTICE", "skills/*/references/*.md", "skills/*/scripts/*.py"]

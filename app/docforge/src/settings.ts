@@ -10,6 +10,9 @@ export type Session = {
   folder: string;
   files: string[];
   ok: boolean;
+  input?: string;
+  turns?: {prompt: string; reply: string; files: string[]; folder: string}[];
+  profile?: string;
 };
 
 export type Provider = {
@@ -56,8 +59,8 @@ export async function load(): Promise<Settings> {
     if (!s.skills || !Array.isArray(s.skills.disabled)) s.skills = { disabled: [], enabled: [] };
     if (!Array.isArray(s.skills.enabled)) s.skills.enabled = [];
     return s;
-  } catch {
-    return structuredClone(DEFAULTS);
+  } catch (e) {
+    throw new Error("تعذّر فتح الإعدادات المحمية. استخدم حساب Windows الأصلي. " + String(e));
   }
 }
 
@@ -67,6 +70,7 @@ export async function save(s: Settings): Promise<void> {
 
 export async function addSession(s: Session): Promise<Settings> {
   const st = await load();
+  st.sessions = st.sessions.filter(item => item.id !== s.id);
   st.sessions.unshift(s);
   st.sessions = st.sessions.slice(0, 100);
   await save(st);
